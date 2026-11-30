@@ -14,9 +14,23 @@ module OpenZeppelin.ScopedAuthorizationGrantV1
   , checkPermission
   , requirePermission
   , requireAuthorityOrGrant
+  , notYetValidFailure
+  , expiredFailure
+  , authorityMismatchFailure
+  , granteeMismatchFailure
+  , scopeMismatchFailure
+  , grantRequiredFailure
   ) where
 
-import qualified DA.Fail as Fail
+import DA.Fail (FailureStatus)
+import OpenZeppelin.ScopedAuthorizationGrantV1.Internal
+  ( notYetValidFailure
+  , expiredFailure
+  , authorityMismatchFailure
+  , granteeMismatchFailure
+  , scopeMismatchFailure
+  , grantRequiredFailure
+  )
 import qualified OpenZeppelin.ScopedAuthorizationGrantV1.Internal as Internal
 
 -- | The resource and permission a grant covers. Every field matches exactly.
@@ -54,7 +68,7 @@ checkPermission
   -> ContractId resource
   -> permission
   -> Authorization
-  -> Update (Either Fail.FailureStatus AuthorizationGrant)
+  -> Update (Either FailureStatus AuthorizationGrant)
 checkPermission resource cid permission authorization =
   checkAuthorization authorization (authorizationRequirement resource cid permission)
 
@@ -124,7 +138,7 @@ data Authorization = Authorization with
 checkAuthorization
   : Authorization
   -> AuthorizationRequirement
-  -> Update (Either Fail.FailureStatus AuthorizationGrant)
+  -> Update (Either FailureStatus AuthorizationGrant)
 checkAuthorization authorization requirement = do
   grant <- fetch authorization.grantCid
   case checkGrantMatches authorization.actor requirement grant of
@@ -163,7 +177,7 @@ requireAuthorityOrGrant actor presentedGrant requirement = case presentedGrant o
     Some <$> requireAuthorization (Authorization with actor; grantCid) requirement
 
 checkGrantMatches
-  : Party -> AuthorizationRequirement -> AuthorizationGrant -> Either Fail.FailureStatus ()
+  : Party -> AuthorizationRequirement -> AuthorizationGrant -> Either FailureStatus ()
 checkGrantMatches actor requirement grant = do
   Internal.checkCondition
     (Internal.authorityMismatchFailure requirement.expectedAuthority grant.authority)
@@ -172,12 +186,12 @@ checkGrantMatches actor requirement grant = do
     (Internal.granteeMismatchFailure actor grant.grantee)
     (grant.grantee == actor)
   Internal.checkCondition
-    (Internal.scopeMismatchFailure
+    (Internal.scopeMismatchFailure [field | (field, False) <-
       [ ("namespace", grant.scope.namespace == requirement.expectedScope.namespace)
       , ("resourceType", grant.scope.resourceType == requirement.expectedScope.resourceType)
       , ("resourceId", grant.scope.resourceId == requirement.expectedScope.resourceId)
       , ("permission", grant.scope.permission == requirement.expectedScope.permission)
       , ("policyEpoch", grant.scope.policyEpoch == requirement.expectedScope.policyEpoch)
       , ("resourceInstanceCid", grant.scope.resourceInstanceCid == requirement.expectedScope.resourceInstanceCid)
-      ])
+      ]])
     (grant.scope == requirement.expectedScope)

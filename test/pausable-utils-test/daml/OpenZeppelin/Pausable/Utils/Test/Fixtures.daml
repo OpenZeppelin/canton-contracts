@@ -3,7 +3,7 @@
 module OpenZeppelin.Pausable.Utils.Test.Fixtures where
 
 import DA.Action (unless)
-import DA.Fail (FailureCategory (..), FailureStatus (..), failWithStatus)
+import DA.Fail (failWithStatus, FailureStatus(..), failedPrecondition)
 import qualified DA.TextMap as TextMap
 
 import OpenZeppelin.Api.PausableV1
@@ -14,23 +14,23 @@ import OpenZeppelin.Pausable.Utils
 mkFixtureFailure : Text -> Text -> FailureStatus
 mkFixtureFailure name message = FailureStatus with
   errorId = "example.com/pausable-test-" <> name
-  category = InvalidGivenCurrentSystemStateOther
+  category = failedPrecondition
   message
   meta = TextMap.empty
 
 amountNotPositiveFailure : FailureStatus
-amountNotPositiveFailure = mkFixtureFailure "amount-not-positive" "Vault: amount must be positive"
+amountNotPositiveFailure = mkFixtureFailure "amount-not-positive" "Amount must be positive"
 
 insufficientBalanceFailure : FailureStatus
-insufficientBalanceFailure = mkFixtureFailure "insufficient-balance" "Vault: insufficient balance"
+insufficientBalanceFailure = mkFixtureFailure "insufficient-balance" "Insufficient balance"
 
 wrongCredentialIssuerFailure : FailureStatus
 wrongCredentialIssuerFailure = mkFixtureFailure "wrong-credential-issuer"
-  "RoleVault: wrong credential issuer"
+  "Wrong credential issuer"
 
 credentialNotCallersFailure : FailureStatus
 credentialNotCallersFailure = mkFixtureFailure "credential-not-callers"
-  "RoleVault: credential is not the caller's"
+  "Credential is not the caller's"
 
 -- | The single-party case: the admin is the pause authority, and the consuming
 -- flip choices guard, then create the successor with the flag changed.

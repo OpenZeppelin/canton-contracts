@@ -22,6 +22,7 @@
 module OpenZeppelin.Token.Cip112.Utils.Holding where
 
 import DA.Assert (assertDeadlineExceeded)
+import DA.Fail (failWithStatus)
 import DA.Foldable (forA_)
 import DA.List (dedupSort, unique)
 import DA.Optional (fromOptional, isNone, isSome)
@@ -34,6 +35,7 @@ import Splice.Api.Token.TransferEventsV2 qualified as TransferEventsV2
 import Splice.TokenStandard.Utils
 
 import OpenZeppelin.Token.Cip112.TypesV1
+import OpenZeppelin.Token.Cip112.Utils.Failures
 
 -- Registry configuration
 --------------------------
@@ -251,7 +253,7 @@ holdingOwnerUnlockImpl
   : HoldingOps h -> ContractId HoldingV2.Holding -> HoldingV2.HoldingView -> h
   -> Update (ContractId HoldingV2.Holding)
 holdingOwnerUnlockImpl ops self holding state =
-  releaseExpiredLock ops self holding state "its owner" "expired lock released by owner"
+  releaseExpiredLock ops self holding state "expired lock released by owner"
 
 -- | Body of a consuming admin-unlock choice on a holding template, controlled
 -- by the admin alone. It does what `holdingOwnerUnlockImpl` does, with its
@@ -261,20 +263,19 @@ holdingAdminUnlockImpl
   : HoldingOps h -> ContractId HoldingV2.Holding -> HoldingV2.HoldingView -> h
   -> Update (ContractId HoldingV2.Holding)
 holdingAdminUnlockImpl ops self holding state =
-  releaseExpiredLock ops self holding state "the admin" "expired lock released by admin"
+  releaseExpiredLock ops self holding state "expired lock released by admin"
 
 -- | Recreate a holding whose lock has expired without its lock, with `state`
--- as its only source, and log the change with `reason`. `releaser` names who
--- unlocks, for the failure on an indefinite lock.
+-- as its only source, and log the change with `reason`.
 releaseExpiredLock
-  : HoldingOps h -> ContractId HoldingV2.Holding -> HoldingV2.HoldingView -> h -> Text -> Text
+  : HoldingOps h -> ContractId HoldingV2.Holding -> HoldingV2.HoldingView -> h -> Text
   -> Update (ContractId HoldingV2.Holding)
-releaseExpiredLock ops self holding state releaser reason = do
+releaseExpiredLock ops self holding state reason = do
   lock <- case holding.lock of
-    None -> fail "holding is not locked"
+    None -> failWithStatus holdingNotLockedFailure
     Some l -> pure l
   case lock.expiresAt of
-    None -> fail ("holding is locked indefinitely and cannot be unlocked by " <> releaser)
+    None -> failWithStatus (holdingLockedFailure lock)
     Some expiresAt -> assertDeadlineExceeded "lock expiresAt" expiresAt
   newCid <- ops.createHolding [state] (holding with lock = None)
   emitHoldingsChange ops holding.instrumentId.admin holding.account [] [self] [newCid] [] reason
@@ -375,9 +376,10 @@ holdingSplitImpl ops self holding state amounts = do
     "holding split"
   pure newCids
 
--- | Fail when the holding carries a lock, even an expired one.
+-- | Fail with `holdingLockedFailure` when the holding carries a lock, even an
+-- expired one.
 requireNoLock : HoldingV2.HoldingView -> Update ()
-requireNoLock holding = require "holding is locked" (isNone holding.lock)
+requireNoLock holding = forA_ holding.lock (failWithStatus . holdingLockedFailure)
 
 -- Consumption
 --------------
@@ -413,7 +415,7 @@ consumeUnlockedHolding ops context admin expectedAccount cid = do
   require' ("inputHolding.instrumentId.admin", h.instrumentId.admin) isEqualR ("admin", admin)
   require' ("inputHolding.account", h.account) isEqualR ("expectedAccount", expectedAccount)
   forA_ h.lock $ \lock -> case lock.expiresAt of
-    None -> fail "input holding is locked indefinitely and cannot fund an allocation"
+    None -> failWithStatus (holdingLockedFailure lock)
     Some expiresAt -> assertDeadlineExceeded "input holding lock expiresAt" expiresAt
   pure consumed
 

@@ -3,7 +3,7 @@
 module OpenZeppelin.Pausable.Utils.Test where
 
 import DA.Assert ((===))
-import DA.Fail (FailureCategory (..), FailureStatus (..))
+import DA.Fail (FailureStatus, failedPrecondition)
 import DA.Stack (HasCallStack)
 import Daml.Script
 
@@ -292,8 +292,8 @@ test_errorIdsAreStable : Script ()
 test_errorIdsAreStable = script do
   enforcedPauseFailure.errorId === "openzeppelin.com/pausable-enforced-pause"
   expectedPauseFailure.errorId === "openzeppelin.com/pausable-expected-pause"
-  enforcedPauseFailure.category === InvalidGivenCurrentSystemStateOther
-  expectedPauseFailure.category === InvalidGivenCurrentSystemStateOther
+  enforcedPauseFailure.category === failedPrecondition
+  expectedPauseFailure.category === failedPrecondition
 
 -- | A refused choice writes nothing: after `enforcedPauseFailure` the contract
 -- is still active with every field as it was.

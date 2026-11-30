@@ -1,7 +1,7 @@
 -- | Implementation details for OpenZeppelin.ScopedAuthorizationGrantV1.
 module OpenZeppelin.ScopedAuthorizationGrantV1.Internal where
 
-import qualified DA.Fail as Fail
+import DA.Fail (failWithStatus, FailureStatus(..), failedPrecondition, invalidArgument)
 import qualified DA.Text as Text
 import qualified DA.TextMap as TextMap
 import DA.Time (isLedgerTimeGE, isLedgerTimeLT)
@@ -12,96 +12,97 @@ validityWindowIsWellFormed (Some validFrom) (Some validUntil) =
 validityWindowIsWellFormed _ _ = True
 
 checkValidityWindow
-  : Optional Time -> Optional Time -> Update (Either Fail.FailureStatus ())
+  : Optional Time -> Optional Time -> Update (Either FailureStatus ())
 checkValidityWindow validFrom validUntil = do
   startResult <- checkValidFrom validFrom
   case startResult of
     Left status -> pure (Left status)
     Right () -> checkValidUntil validUntil
 
-checkValidFrom : Optional Time -> Update (Either Fail.FailureStatus ())
+checkValidFrom : Optional Time -> Update (Either FailureStatus ())
 checkValidFrom validFrom = case validFrom of
   None -> pure (Right ())
   Some start -> do
     hasStarted <- isLedgerTimeGE start
     pure (checkCondition (notYetValidFailure start) hasStarted)
 
-checkValidUntil : Optional Time -> Update (Either Fail.FailureStatus ())
+checkValidUntil : Optional Time -> Update (Either FailureStatus ())
 checkValidUntil validUntil = case validUntil of
   None -> pure (Right ())
   Some end -> do
     hasNotExpired <- isLedgerTimeLT end
     pure (checkCondition (expiredFailure end) hasNotExpired)
 
-checkCondition : Fail.FailureStatus -> Bool -> Either Fail.FailureStatus ()
+checkCondition : FailureStatus -> Bool -> Either FailureStatus ()
 checkCondition status condition = if condition then Right () else Left status
 
-requireSuccess : Either Fail.FailureStatus () -> Update ()
+requireSuccess : Either FailureStatus () -> Update ()
 requireSuccess result = case result of
-  Left status -> Fail.failWithStatus status
+  Left status -> failWithStatus status
   Right () -> pure ()
 
-notYetValidFailure : Time -> Fail.FailureStatus
-notYetValidFailure start = Fail.FailureStatus with
-  errorId = notYetValidErrorId
-  category = Fail.failedPrecondition
+-- | Raised when the ledger time is before the grant's `validFrom`, which
+-- `meta` carries under `validFrom`.
+-- `errorId`: `openzeppelin.com/scoped-authorization-grant-not-yet-valid`.
+notYetValidFailure : Time -> FailureStatus
+notYetValidFailure start = FailureStatus with
+  errorId = "openzeppelin.com/scoped-authorization-grant-not-yet-valid"
+  category = failedPrecondition
   message = "Grant is not yet valid"
   meta = TextMap.singleton "validFrom" (show start)
 
-expiredFailure : Time -> Fail.FailureStatus
-expiredFailure end = Fail.FailureStatus with
-  errorId = expiredErrorId
-  category = Fail.failedPrecondition
+-- | Raised when the ledger time is at or after the grant's `validUntil`,
+-- which `meta` carries under `validUntil`.
+-- `errorId`: `openzeppelin.com/scoped-authorization-grant-expired`.
+expiredFailure : Time -> FailureStatus
+expiredFailure end = FailureStatus with
+  errorId = "openzeppelin.com/scoped-authorization-grant-expired"
+  category = failedPrecondition
   message = "Grant has expired"
   meta = TextMap.singleton "validUntil" (show end)
 
-authorityMismatchFailure : Party -> Party -> Fail.FailureStatus
-authorityMismatchFailure expected actual = Fail.FailureStatus with
-  errorId = authorityMismatchErrorId
-  category = Fail.failedPrecondition
+-- | Raised when the grant's authority is not the expected authority. `meta`
+-- carries the expected authority under `expected` and the grant's under
+-- `actual`.
+-- `errorId`: `openzeppelin.com/scoped-authorization-grant-authority-mismatch`.
+authorityMismatchFailure : Party -> Party -> FailureStatus
+authorityMismatchFailure expected actual = FailureStatus with
+  errorId = "openzeppelin.com/scoped-authorization-grant-authority-mismatch"
+  category = failedPrecondition
   message = "Unexpected grant authority"
   meta = TextMap.fromList
     [("expected", partyToText expected), ("actual", partyToText actual)]
 
-granteeMismatchFailure : Party -> Party -> Fail.FailureStatus
-granteeMismatchFailure expected actual = Fail.FailureStatus with
-  errorId = granteeMismatchErrorId
-  category = Fail.failedPrecondition
+-- | Raised when the grant names a grantee other than the actor. `meta`
+-- carries the actor under `expected` and the grantee under `actual`.
+-- `errorId`: `openzeppelin.com/scoped-authorization-grant-grantee-mismatch`.
+granteeMismatchFailure : Party -> Party -> FailureStatus
+granteeMismatchFailure expected actual = FailureStatus with
+  errorId = "openzeppelin.com/scoped-authorization-grant-grantee-mismatch"
+  category = invalidArgument
   message = "Grant does not name the actor"
   meta = TextMap.fromList
     [("expected", partyToText expected), ("actual", partyToText actual)]
 
-scopeMismatchFailure : [(Text, Bool)] -> Fail.FailureStatus
-scopeMismatchFailure fieldMatches = Fail.FailureStatus with
-  errorId = scopeMismatchErrorId
-  category = Fail.failedPrecondition
+-- | Raised when the grant's scope differs from the expected scope. `meta`
+-- carries the names of the mismatched scope fields under `fields`, separated
+-- by commas.
+-- `errorId`: `openzeppelin.com/scoped-authorization-grant-scope-mismatch`.
+scopeMismatchFailure : [Text] -> FailureStatus
+scopeMismatchFailure fields = FailureStatus with
+  errorId = "openzeppelin.com/scoped-authorization-grant-scope-mismatch"
+  category = failedPrecondition
   message = "Grant scope does not match the requirement"
-  meta = TextMap.singleton "fields"
-    (Text.intercalate "," [field | (field, False) <- fieldMatches])
+  meta = TextMap.singleton "fields" (Text.intercalate "," fields)
 
-grantRequiredFailure : Party -> Party -> Fail.FailureStatus
-grantRequiredFailure expected actual = Fail.FailureStatus with
-  errorId = grantRequiredErrorId
-  category = Fail.failedPrecondition
+-- | Raised when an actor other than the expected authority presents no
+-- grant. `meta` carries the expected authority under `expected` and the
+-- actor under `actual`.
+-- `errorId`: `openzeppelin.com/scoped-authorization-grant-required`.
+grantRequiredFailure : Party -> Party -> FailureStatus
+grantRequiredFailure expected actual = FailureStatus with
+  errorId = "openzeppelin.com/scoped-authorization-grant-required"
+  category = failedPrecondition
   message = "Actor is not the authority and presented no grant"
   meta = TextMap.fromList
     [("expected", partyToText expected), ("actual", partyToText actual)]
-
--- Stable identifiers carried in guard failure responses.
-notYetValidErrorId : Text
-notYetValidErrorId = "openzeppelin.com/scoped-authorization-grant-not-yet-valid"
-
-expiredErrorId : Text
-expiredErrorId = "openzeppelin.com/scoped-authorization-grant-expired"
-
-authorityMismatchErrorId : Text
-authorityMismatchErrorId = "openzeppelin.com/scoped-authorization-grant-authority-mismatch"
-
-granteeMismatchErrorId : Text
-granteeMismatchErrorId = "openzeppelin.com/scoped-authorization-grant-grantee-mismatch"
-
-scopeMismatchErrorId : Text
-scopeMismatchErrorId = "openzeppelin.com/scoped-authorization-grant-scope-mismatch"
-
-grantRequiredErrorId : Text
-grantRequiredErrorId = "openzeppelin.com/scoped-authorization-grant-required"

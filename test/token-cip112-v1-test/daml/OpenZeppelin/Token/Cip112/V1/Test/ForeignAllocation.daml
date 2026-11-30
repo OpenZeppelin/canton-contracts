@@ -26,6 +26,7 @@ module OpenZeppelin.Token.Cip112.V1.Test.ForeignAllocation where
 
 import DA.Action (unless)
 import DA.Assert ((===))
+import DA.Fail (FailureStatus)
 import DA.Foldable (forA_)
 import DA.Map qualified as Map
 import DA.Text (isInfixOf)
@@ -156,6 +157,15 @@ mustFailWith expected options cmds = do
       let msg = show err
       unless (expected `isInfixOf` msg) $
         abort ("submission failed for an unexpected reason: " <> msg)
+
+-- | Submit `cmds` and expect them to fail with exactly `expected`.
+mustFailWithStatus : FailureStatus -> SubmitOptions -> Commands a -> Script ()
+mustFailWithStatus expected options cmds = do
+  result <- trySubmit options cmds
+  case result of
+    Left (FailureStatusError actual) -> actual === expected
+    Left err -> abort ("submission failed for an unexpected reason: " <> show err)
+    Right _ -> abort "submission succeeded but was expected to fail"
 
 -- | A genuine `TokenAllocation` under a settlement of the attacker's choosing.
 allocateUnder

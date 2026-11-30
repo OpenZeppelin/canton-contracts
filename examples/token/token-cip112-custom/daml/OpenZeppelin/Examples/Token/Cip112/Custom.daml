@@ -45,6 +45,8 @@
 -- holding needs custom instruction and allocation templates too.
 module OpenZeppelin.Examples.Token.Cip112.Custom where
 
+import DA.Action (unless)
+import DA.Fail (failWithStatus)
 import DA.Foldable (forA_)
 import DA.Optional (optionalToList)
 import DA.TextMap qualified as TextMap
@@ -62,6 +64,7 @@ import OpenZeppelin.Token.Cip112.Utils.Holding
 import OpenZeppelin.Token.Cip112.Utils.Transfer
 import OpenZeppelin.Token.Cip112.Utils.Allocation
 import OpenZeppelin.Token.Cip112.Utils.Registry
+import OpenZeppelin.Token.Cip112.Utils.Failures (insufficientFundsFailure)
 
 -- Roles
 --------
@@ -551,8 +554,8 @@ feeFor rules amount = amount * intToDecimal rules.transferFeeBps / 10000.0
 -- inputs; it consumes them and returns the sender's change. The main
 -- transfer then runs on that change, exactly as the default factory would
 -- on the original inputs. Both legs emit their standard events, so history
--- parsers see the fee as a transfer to the treasury. Inputs that cover the
--- amount but not the fee fail on the main leg's funding check. A one-step
+-- parsers see the fee as a transfer to the treasury. Inputs worth less than
+-- `transfer.amount + fee` fail before the fee leg runs. A one-step
 -- receiver also witnesses the fee leg, including the sender's original
 -- inputs, so a private one-step transfer needs a single holding of exactly
 -- the amount plus the fee.
@@ -565,6 +568,10 @@ transferWithFee rules arg = do
   inputs <-
     if fee > 0.0
       then do
+        views <- mapA (fmap view . fetch) transfer.inputHoldingCids
+        let funded = sum [v.amount | v <- views, v.instrumentId == transfer.instrumentId]
+        unless (funded >= transfer.amount + fee) $
+          failWithStatus (insufficientFundsFailure transfer.instrumentId.id (transfer.amount + fee - funded))
         feeResult <- executeTransfer rules.config (ops rules) arg.extraArgs.context (createInstruction rules) True
           (transfer with receiver = treasury rules; amount = fee)
         pure feeResult.senderChangeCids

@@ -33,9 +33,9 @@ the time guards, and the failure statuses for the interfaces in
   the schedule functions, and `invalidAuthorityFailure`, `notPendingFailure`,
   `notExecutorFailure`, `notCancellerFailure`, `pendingMismatchFailure`,
   `notReadyFailure`, `expiredFailure`, and `notExpiredFailure` for the lifecycle
-  functions and the guards. Each is a `FailureStatus` with a stable `errorId`
-  under `openzeppelin.com/timelock-`, so an off-ledger client matches the id in
-  the `DAML_FAILURE` error and your tests compare the whole value.
+  functions and the guards. Each has a stable `errorId` under
+  `openzeppelin.com/timelock-`, so an off-ledger client matches the id in the
+  `DAML_FAILURE` error and your tests compare the whole value.
 
 ## Usage
 

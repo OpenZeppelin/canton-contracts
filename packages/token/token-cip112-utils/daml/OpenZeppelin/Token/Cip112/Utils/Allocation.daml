@@ -30,7 +30,9 @@ module OpenZeppelin.Token.Cip112.Utils.Allocation
   , toEventLegSide
   ) where
 
+import DA.Action (unless)
 import DA.Assert (assertDeadlineExceeded, assertWithinDeadline)
+import DA.Fail (failWithStatus)
 import DA.Foldable (forA_)
 import DA.List (dedupSort)
 import DA.Map qualified as Map
@@ -47,6 +49,7 @@ import Splice.TokenStandard.Utils
 
 import OpenZeppelin.Token.Cip112.TypesV1
 import OpenZeppelin.Token.Cip112.Utils.Holding
+import OpenZeppelin.Token.Cip112.Utils.Failures
 
 -- | Constructor of the owner's allocation template. Also used for iteration
 -- successors, so an allocation template passes its own constructor.
@@ -253,12 +256,11 @@ allocationFactoryImpl config ops createAllocation arg = do
   let ttlBound = arg.requestedAt `addRelTimeSaturating` config.maxTTL
   -- ledger time <= requestedAt + maxTTL
   requestWithinTTL <- isLedgerTimeAtMost ttlBound
-  require "requestedAt is older than the registry's maximum TTL" requestWithinTTL
+  unless requestWithinTTL (failWithStatus (requestTooOldFailure config.maxTTL))
   -- A deadline within `maxTTL` of `requestedAt` becomes `expiresAt`, so the
   -- lock cannot expire before the deadline.
   forA_ allocation.settlementDeadline $ \deadline ->
-    require "settlement deadline exceeds the registry's maximum TTL after requestedAt"
-      (deadline <= ttlBound)
+    unless (deadline <= ttlBound) (failWithStatus (settlementDeadlineTooLateFailure config.maxTTL))
   let expiresAt = computeStorageExpiry config.maxTTL arg.requestedAt allocation.settlementDeadline
   assertWithinDeadline "allocation.expiresAt" expiresAt
 
@@ -281,8 +283,8 @@ allocationFactoryImpl config ops createAllocation arg = do
 
   lockedAndChange <- forA (TextMap.toList (textMapMergeWithDefault (0.0, 0.0) inputAmounts requiredAmounts)) $
     \(instrumentId, (inputAmount, requiredAmount)) -> do
-      require' ("funding for " <> instrumentId, inputAmount)
-        isGreaterOrEqualR ("required lock amount", requiredAmount)
+      unless (inputAmount >= requiredAmount) $
+        failWithStatus (insufficientFundsFailure instrumentId (requiredAmount - inputAmount))
       let sources = sourcesFor instrumentId inputSources
       lockedCids <-
         if requiredAmount > 0.0
@@ -375,10 +377,9 @@ settleAllocation ops context createSuccessor self s extraTransferLegSides nextIt
 
   lockedAndPayouts <- forA (TextMap.toList (textMapMergeWithDefault (0.0, 0.0) totalAmounts reserveAmounts)) $
     \(instrumentId, (total, reserve)) -> do
-      require' ("locked funds plus net credit for " <> instrumentId, total)
-        isGreaterOrEqualR ("zero", 0.0)
-      require' ("locked funds plus net credit for " <> instrumentId, total)
-        isGreaterOrEqualR ("requested next-iteration funding", reserve)
+      let required = max 0.0 reserve
+      unless (total >= required) $
+        failWithStatus (insufficientFundsFailure instrumentId (required - total))
       let sources = sourcesFor instrumentId lockedSources
       newLockedCids <-
         if reserve > 0.0

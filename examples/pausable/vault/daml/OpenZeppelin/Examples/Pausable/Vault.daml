@@ -8,7 +8,7 @@
 module OpenZeppelin.Examples.Pausable.Vault where
 
 import DA.Action (unless)
-import DA.Fail (FailureCategory (..), FailureStatus (..), failWithStatus)
+import DA.Fail (failWithStatus, FailureStatus(..), failedPrecondition, invalidArgument)
 import qualified DA.TextMap as TextMap
 import OpenZeppelin.Api.PausableV1 (Pausable, PausableView (..))
 import qualified OpenZeppelin.Pausable.Utils as Pausable
@@ -89,15 +89,15 @@ template Vault
 -- | Raised when a withdrawal names a non-positive amount.
 nonPositiveAmountFailure : FailureStatus
 nonPositiveAmountFailure = FailureStatus with
-  errorId = "myapp.com/vault-non-positive-amount"
-  category = InvalidIndependentOfSystemState
-  message = "Vault: amount must be positive"
+  errorId = "example.com/vault-non-positive-amount"
+  category = invalidArgument
+  message = "Amount must be positive"
   meta = TextMap.empty
 
 -- | Raised when a withdrawal names more than the balance.
 insufficientBalanceFailure : FailureStatus
 insufficientBalanceFailure = FailureStatus with
-  errorId = "myapp.com/vault-insufficient-balance"
-  category = InvalidGivenCurrentSystemStateOther
-  message = "Vault: amount exceeds balance"
+  errorId = "example.com/vault-insufficient-balance"
+  category = failedPrecondition
+  message = "Amount exceeds balance"
   meta = TextMap.empty

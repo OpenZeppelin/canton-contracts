@@ -7,7 +7,7 @@
 module OpenZeppelin.Examples.Pausable.Registry where
 
 import DA.Action (when)
-import DA.Fail (FailureCategory (..), FailureStatus (..), failWithStatus)
+import DA.Fail (failWithStatus, FailureStatus(..), invalidArgument)
 import qualified DA.TextMap as TextMap
 import OpenZeppelin.Api.PausableV1 (Pausable, PausableView (..))
 import qualified OpenZeppelin.Pausable.Utils as Pausable
@@ -72,7 +72,7 @@ template Registry
 -- | Raised when a registration names an empty entry.
 emptyEntryFailure : FailureStatus
 emptyEntryFailure = FailureStatus with
-  errorId = "myapp.com/registry-empty-entry"
-  category = InvalidIndependentOfSystemState
-  message = "Registry: entry must not be empty"
+  errorId = "example.com/registry-empty-entry"
+  category = invalidArgument
+  message = "Entry must not be empty"
   meta = TextMap.empty

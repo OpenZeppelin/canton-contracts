@@ -85,9 +85,6 @@ withGrant = contextWith grantContextKey
 emptyContext : ChoiceContext
 emptyContext = ChoiceContext with values = TextMap.empty
 
-grantRequiredId : Text
-grantRequiredId = "openzeppelin.com/scoped-authorization-grant-required"
-
 test_authorityActsWithoutGrant : Script ()
 test_authorityActsWithoutGrant = script do
   authority <- allocateParty "authority"
@@ -115,8 +112,7 @@ test_nonAuthorityWithoutGrantFails = script do
   grant <- issue (grantData authority actor)
   (probe, disclosure) <- createProbe authority
   forA_ [emptyContext, contextWith "other-key" grant] \context ->
-    Fixtures.submitDisclosedMustFailWith grantRequiredId
-      [("expected", partyToText authority), ("actual", partyToText actor)]
+    Fixtures.submitDisclosedMustFailWith (SAG.grantRequiredFailure authority actor)
       actor [disclosure] do
         exerciseCmd probe ContextProbe_Run with actor; context
   Use.assertGrantActive actor grant
@@ -148,17 +144,14 @@ test_presentedGrantIsAlwaysValidated = script do
   let base = grantData authority actor
   (probe, disclosure) <- createProbe authority
   wrongScope <- issue (base with scope = base.scope with permission = "other")
-  Fixtures.submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-scope-mismatch"
-    [("fields", "permission")] actor [disclosure] do
+  Fixtures.submitDisclosedMustFailWith (SAG.scopeMismatchFailure ["permission"]) actor [disclosure] do
       exerciseCmd probe ContextProbe_Run with actor; context = withGrant wrongScope
   -- The authority could act directly, but a presented grant must still match.
   selfWrongScope <- issue (base with grantee = authority; scope = base.scope with permission = "other")
-  Fixtures.submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-scope-mismatch"
-    [("fields", "permission")] authority [disclosure] do
+  Fixtures.submitDisclosedMustFailWith (SAG.scopeMismatchFailure ["permission"]) authority [disclosure] do
       exerciseCmd probe ContextProbe_Run with actor = authority; context = withGrant selfWrongScope
   wrongAuthority <- issue (base with authority = other; grantee = authority)
-  Fixtures.submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-authority-mismatch"
-    [("expected", partyToText authority), ("actual", partyToText other)]
+  Fixtures.submitDisclosedMustFailWith (SAG.authorityMismatchFailure authority other)
     authority [disclosure] do
       exerciseCmd probe ContextProbe_Run with actor = authority; context = withGrant wrongAuthority
   let selfPayload = base with grantee = authority
@@ -172,8 +165,7 @@ test_grantRequiredCannotBeCaught = script do
   authority <- allocateParty "authority"
   actor <- allocateParty "actor"
   (probe, disclosure) <- createProbe authority
-  Fixtures.submitDisclosedMustFailWith grantRequiredId
-    [("expected", partyToText authority), ("actual", partyToText actor)]
+  Fixtures.submitDisclosedMustFailWith (SAG.grantRequiredFailure authority actor)
     actor [disclosure] do
       exerciseCmd probe ContextProbe_TryRun with actor; context = emptyContext
   Fixtures.submitDisclosed authority [disclosure] do
