@@ -89,7 +89,7 @@ template Vault
 -- | Raised when a withdrawal names a non-positive amount.
 nonPositiveAmountFailure : FailureStatus
 nonPositiveAmountFailure = FailureStatus with
-  errorId = "myapp.com/vault-non-positive-amount"
+  errorId = "example.com/vault-non-positive-amount"
   category = invalidArgument
   message = "Amount must be positive"
   meta = TextMap.empty
@@ -97,7 +97,7 @@ nonPositiveAmountFailure = FailureStatus with
 -- | Raised when a withdrawal names more than the balance.
 insufficientBalanceFailure : FailureStatus
 insufficientBalanceFailure = FailureStatus with
-  errorId = "myapp.com/vault-insufficient-balance"
+  errorId = "example.com/vault-insufficient-balance"
   category = failedPrecondition
   message = "Amount exceeds balance"
   meta = TextMap.empty

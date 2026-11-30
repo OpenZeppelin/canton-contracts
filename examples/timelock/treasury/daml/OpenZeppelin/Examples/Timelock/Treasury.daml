@@ -254,7 +254,7 @@ template ConfigChange
 -- not handle.
 unknownOperationFailure : FailureStatus
 unknownOperationFailure = FailureStatus with
-  errorId = "myapp.example/treasury-unknown-operation"
+  errorId = "example.com/treasury-unknown-operation"
   category = invalidArgument
   message = "Unknown operation template"
   meta = TextMap.empty
