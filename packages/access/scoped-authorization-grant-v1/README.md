@@ -281,10 +281,9 @@ first mismatch:
 Direct `AuthorizationGrant_Use` calls raise the same validity-window failures.
 
 `notYetValidFailure` and `expiredFailure` use `failedPrecondition`
-(`FAILED_PRECONDITION`), since they depend on ledger time. The others use
-`invalidArgument` (`INVALID_ARGUMENT`), since the same grant and requirement
-never match. For a returned status, inspect `errorId` and `meta`; returning
-`Left` does not fail the transaction.
+(`FAILED_PRECONDITION`), and the others use `invalidArgument`
+(`INVALID_ARGUMENT`). For a returned status, inspect `errorId` and `meta`.
+Returning `Left` does not fail the transaction.
 For an aborted transaction, match the Ledger API's
 `ErrorInfo.reason = DAML_FAILURE` and `metadata.error_id`, rather than parsing
 the human-readable message. Raised failures abort the transaction and cannot be
