@@ -29,13 +29,17 @@ insufficientFundsFailure instrumentId missingAmount = FailureStatus with
 -- expires. `meta` carries the lock's `expiresAt` when it has one.
 -- `errorId`: `openzeppelin.com/token-cip112-holding-locked`.
 holdingLockedFailure : HoldingV2.Lock -> FailureStatus
-holdingLockedFailure lock = FailureStatus with
-  errorId = "openzeppelin.com/token-cip112-holding-locked"
-  category = invalidArgument
-  message = case lock.expiresAt of
-    None -> "The holding is locked indefinitely"
-    Some _ -> "The holding is locked"
-  meta = optional TextMap.empty (TextMap.singleton "expiresAt" . show) lock.expiresAt
+holdingLockedFailure lock = case lock.expiresAt of
+  None -> FailureStatus with
+    errorId = "openzeppelin.com/token-cip112-holding-locked"
+    category = invalidArgument
+    message = "The holding is locked indefinitely"
+    meta = TextMap.empty
+  Some expiresAt -> FailureStatus with
+    errorId = "openzeppelin.com/token-cip112-holding-locked"
+    category = failedPrecondition
+    message = "The holding is locked"
+    meta = TextMap.singleton "expiresAt" (show expiresAt)
 
 -- | Raised when an unlock runs on a holding without a lock.
 -- `errorId`: `openzeppelin.com/token-cip112-holding-not-locked`.

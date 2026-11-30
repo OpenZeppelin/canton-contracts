@@ -705,7 +705,7 @@ testFailureStatusesAreStable = do
   expect (insufficientFundsFailure "TOK" 2.0) "openzeppelin.com/token-cip112-insufficient-funds"
     failedPrecondition [("instrumentId", "TOK"), ("requiredAmount", "2.0")]
   expect (holdingLockedFailure (lockUntil admin (Some t0))) "openzeppelin.com/token-cip112-holding-locked"
-    invalidArgument [("expiresAt", show t0)]
+    failedPrecondition [("expiresAt", show t0)]
   expect (holdingLockedFailure (lockUntil admin None)) "openzeppelin.com/token-cip112-holding-locked"
     invalidArgument []
   expect holdingNotLockedFailure "openzeppelin.com/token-cip112-holding-not-locked" invalidArgument []
