@@ -68,7 +68,7 @@ expiredFailure end = FailureStatus with
 authorityMismatchFailure : Party -> Party -> FailureStatus
 authorityMismatchFailure expected actual = FailureStatus with
   errorId = "openzeppelin.com/scoped-authorization-grant-authority-mismatch"
-  category = invalidArgument
+  category = failedPrecondition
   message = "Unexpected grant authority"
   meta = TextMap.fromList
     [("expected", partyToText expected), ("actual", partyToText actual)]
@@ -91,7 +91,7 @@ granteeMismatchFailure expected actual = FailureStatus with
 scopeMismatchFailure : [Text] -> FailureStatus
 scopeMismatchFailure fields = FailureStatus with
   errorId = "openzeppelin.com/scoped-authorization-grant-scope-mismatch"
-  category = invalidArgument
+  category = failedPrecondition
   message = "Grant scope does not match the requirement"
   meta = TextMap.singleton "fields" (Text.intercalate "," fields)
 
@@ -102,7 +102,7 @@ scopeMismatchFailure fields = FailureStatus with
 grantRequiredFailure : Party -> Party -> FailureStatus
 grantRequiredFailure expected actual = FailureStatus with
   errorId = "openzeppelin.com/scoped-authorization-grant-required"
-  category = invalidArgument
+  category = failedPrecondition
   message = "Actor is not the authority and presented no grant"
   meta = TextMap.fromList
     [("expected", partyToText expected), ("actual", partyToText actual)]
