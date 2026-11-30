@@ -10,7 +10,7 @@ import Daml.Script
 
 import qualified Example.TreasuryRbacV1 as App
 import qualified Example.TreasuryRbacV1.RolePolicy as Policy
-import qualified Example.TreasuryRbacV1Test as F
+import qualified Example.TreasuryRbacV1Test as Fixtures
 import qualified OpenZeppelin.ScopedAuthorizationGrantV1 as SAG
 
 data Setup = Setup with
@@ -38,11 +38,11 @@ setup = do
   approver <- allocateParty "approver"
   executor <- allocateParty "executor"
   beneficiary <- allocateParty "beneficiary"
-  treasury <- F.createTreasury owner operations approvals executions
-  disclosure <- F.discloseTo @App.Treasury owner treasury
-  proposerGrant <- F.grantRole owner treasury operations proposer Policy.PaymentProposer
-  approverGrant <- F.grantRole owner treasury approvals approver Policy.PaymentApprover
-  executorGrant <- F.grantRole owner treasury executions executor Policy.PaymentExecutor
+  treasury <- Fixtures.createTreasury owner operations approvals executions
+  disclosure <- Fixtures.discloseTo @App.Treasury owner treasury
+  proposerGrant <- Fixtures.grantRole owner treasury operations proposer Policy.PaymentProposer
+  approverGrant <- Fixtures.grantRole owner treasury approvals approver Policy.PaymentApprover
+  executorGrant <- Fixtures.grantRole owner treasury executions executor Policy.PaymentExecutor
   pure Setup with
     owner; operations; approvals; executions; proposer; approver; executor; beneficiary
     treasury; disclosure; proposerGrant; approverGrant; executorGrant
@@ -57,8 +57,8 @@ propose s = exerciseCmd s.treasury App.Treasury_ProposePayment with
 
 createProposal : Setup -> Script (ContractId App.PaymentProposal, Disclosure)
 createProposal s = do
-  cid <- F.submitDisclosed s.proposer [s.disclosure] (propose s)
-  disclosure <- F.discloseTo @App.PaymentProposal s.owner cid
+  cid <- Fixtures.submitDisclosed s.proposer [s.disclosure] (propose s)
+  disclosure <- Fixtures.discloseTo @App.PaymentProposal s.owner cid
   pure (cid, disclosure)
 
 approve : Setup -> ContractId App.PaymentProposal -> Commands (ContractId App.ApprovedPayment)
@@ -68,8 +68,8 @@ approve s proposal = exerciseCmd proposal App.PaymentProposal_Approve with
 createApproval : Setup -> Script (ContractId App.ApprovedPayment, Disclosure)
 createApproval s = do
   (proposal, proposalDisclosure) <- createProposal s
-  cid <- F.submitDisclosed s.approver [s.disclosure, proposalDisclosure] (approve s proposal)
-  disclosure <- F.discloseTo @App.ApprovedPayment s.owner cid
+  cid <- Fixtures.submitDisclosed s.approver [s.disclosure, proposalDisclosure] (approve s proposal)
+  disclosure <- Fixtures.discloseTo @App.ApprovedPayment s.owner cid
   pure (cid, disclosure)
 
 execute : Setup -> ContractId App.ApprovedPayment -> Commands (ContractId App.PaymentReceipt)
@@ -82,7 +82,7 @@ test_eachRoleGrantCanAuthorizeMultiplePayments = script do
   forA_ ([1, 2] : [Int]) \_ -> do
     (approved, disclosure) <- createApproval s
     query @App.ApprovedPayment s.beneficiary >>= (=== [])
-    receipt <- F.submitDisclosed s.executor [s.disclosure, disclosure] (execute s approved)
+    receipt <- Fixtures.submitDisclosed s.executor [s.disclosure, disclosure] (execute s approved)
     submitMustFail s.owner do archiveCmd receipt
     submit [s.owner, s.proposer, s.approver, s.executor] do archiveCmd receipt
     queryContractId s.beneficiary receipt >>= (=== None)
@@ -98,7 +98,7 @@ test_eachRoleHasItsOwnAdministrator = script do
          (Policy.PaymentExecutor, s.executions)] \(role, issuer) -> do
     forA_ [s.owner, s.operations, s.approvals, s.executions, s.proposer] \caller ->
       if caller == issuer then pure () else
-        F.submitDisclosedMustFail caller [s.disclosure] do
+        Fixtures.submitDisclosedMustFail caller [s.disclosure] do
           exerciseCmd s.treasury App.Treasury_GrantRole with
             member = s.proposer; role; validFrom = None; validUntil = None
 
@@ -107,30 +107,30 @@ test_revocationIsCheckedAtApprovalAndExecution = script do
   s <- setup
   (proposal, proposalDisclosure) <- createProposal s
   submit s.approvals do exerciseCmd s.approverGrant SAG.AuthorizationGrant_Revoke
-  F.submitDisclosedMustFail s.approver [s.disclosure, proposalDisclosure] (approve s proposal)
-  replacement <- F.grantRole s.owner s.treasury s.approvals s.approver Policy.PaymentApprover
+  Fixtures.submitDisclosedMustFail s.approver [s.disclosure, proposalDisclosure] (approve s proposal)
+  replacement <- Fixtures.grantRole s.owner s.treasury s.approvals s.approver Policy.PaymentApprover
   let renewed = s with approverGrant = replacement
-  approved <- F.submitDisclosed s.approver [s.disclosure, proposalDisclosure] (approve renewed proposal)
-  disclosure <- F.discloseTo @App.ApprovedPayment s.owner approved
+  approved <- Fixtures.submitDisclosed s.approver [s.disclosure, proposalDisclosure] (approve renewed proposal)
+  disclosure <- Fixtures.discloseTo @App.ApprovedPayment s.owner approved
   submit s.executor do exerciseCmd s.executorGrant SAG.AuthorizationGrant_Renounce
-  F.submitDisclosedMustFail s.executor [s.disclosure, disclosure] (execute s approved)
-  replacementExecutor <- F.grantRole s.owner s.treasury s.executions s.executor Policy.PaymentExecutor
-  _ <- F.submitDisclosed s.executor [s.disclosure, disclosure]
+  Fixtures.submitDisclosedMustFail s.executor [s.disclosure, disclosure] (execute s approved)
+  replacementExecutor <- Fixtures.grantRole s.owner s.treasury s.executions s.executor Policy.PaymentExecutor
+  _ <- Fixtures.submitDisclosed s.executor [s.disclosure, disclosure]
     (execute (s with executorGrant = replacementExecutor) approved)
   submit s.operations do archiveCmd s.proposerGrant
-  F.submitDisclosedMustFail s.proposer [s.disclosure] (propose s)
+  Fixtures.submitDisclosedMustFail s.proposer [s.disclosure] (propose s)
 
 test_executorMustDifferFromBothEarlierActors : Script ()
 test_executorMustDifferFromBothEarlierActors = script do
   s <- setup
   (approved, disclosure) <- createApproval s
   forA_ [s.proposer, s.approver] \member -> do
-    grant <- F.grantRole s.owner s.treasury s.executions member Policy.PaymentExecutor
-    F.submitDisclosedMustFailWith App.executorNotIndependentFailure member [s.disclosure, disclosure] do
+    grant <- Fixtures.grantRole s.owner s.treasury s.executions member Policy.PaymentExecutor
+    Fixtures.submitDisclosedMustFailWith App.executorNotIndependentFailure member [s.disclosure, disclosure] do
       exerciseCmd approved App.ApprovedPayment_Execute with authorization = auth member grant
   active <- queryContractId s.owner approved
   assertMsg "failed duty checks must preserve the approval" (Optional.isSome active)
-  _ <- F.submitDisclosed s.executor [s.disclosure, disclosure] (execute s approved)
+  _ <- Fixtures.submitDisclosed s.executor [s.disclosure, disclosure] (execute s approved)
   pure ()
 
 test_revokingEarlierRolesPreservesPendingWork : Script ()
@@ -138,10 +138,10 @@ test_revokingEarlierRolesPreservesPendingWork = script do
   s <- setup
   (proposal, proposalDisclosure) <- createProposal s
   submit s.operations do exerciseCmd s.proposerGrant SAG.AuthorizationGrant_Revoke
-  approved <- F.submitDisclosed s.approver [s.disclosure, proposalDisclosure] (approve s proposal)
-  disclosure <- F.discloseTo @App.ApprovedPayment s.owner approved
+  approved <- Fixtures.submitDisclosed s.approver [s.disclosure, proposalDisclosure] (approve s proposal)
+  disclosure <- Fixtures.discloseTo @App.ApprovedPayment s.owner approved
   submit s.approvals do exerciseCmd s.approverGrant SAG.AuthorizationGrant_Revoke
-  receipt <- F.submitDisclosed s.executor [s.disclosure, disclosure] (execute s approved)
+  receipt <- Fixtures.submitDisclosed s.executor [s.disclosure, disclosure] (execute s approved)
   active <- queryContractId s.beneficiary receipt
   assertMsg "earlier role revocation must not cancel completed workflow steps" (Optional.isSome active)
 
@@ -166,7 +166,7 @@ test_proposerGrantMustBeWithinItsWindow = script do
   let start = addRelTime now (hours 1)
   let end = addRelTime now (hours 2)
   s <- setup
-  grant <- F.submitDisclosed s.operations [s.disclosure] do
+  grant <- Fixtures.submitDisclosed s.operations [s.disclosure] do
     exerciseCmd s.treasury App.Treasury_GrantRole with
       member = s.proposer; role = Policy.PaymentProposer
       validFrom = Some start; validUntil = Some end
@@ -181,7 +181,7 @@ test_proposerGrantMustBeWithinItsWindow = script do
   expectFailure "openzeppelin.com/scoped-authorization-grant-not-yet-valid" (TextMap.singleton "validFrom" (show start))
   query @App.PaymentProposal s.owner >>= (=== [])
   setTime start
-  proposal <- F.submitDisclosed s.proposer [s.disclosure] command
+  proposal <- Fixtures.submitDisclosed s.proposer [s.disclosure] command
   setTime end
   expectFailure "openzeppelin.com/scoped-authorization-grant-expired" (TextMap.singleton "validUntil" (show end))
   proposals <- query @App.PaymentProposal s.owner
@@ -192,9 +192,9 @@ test_stolenAndForgedActorsFailAtEveryStage = script do
   s <- setup
   (proposal, proposalDisclosure) <- createProposal s
   (approved, approvedDisclosure) <- createApproval s
-  proposerDisclosure <- F.discloseTo @SAG.AuthorizationGrant s.operations s.proposerGrant
-  approverDisclosure <- F.discloseTo @SAG.AuthorizationGrant s.approvals s.approverGrant
-  executorDisclosure <- F.discloseTo @SAG.AuthorizationGrant s.executions s.executorGrant
+  proposerDisclosure <- Fixtures.discloseTo @SAG.AuthorizationGrant s.operations s.proposerGrant
+  approverDisclosure <- Fixtures.discloseTo @SAG.AuthorizationGrant s.approvals s.approverGrant
+  executorDisclosure <- Fixtures.discloseTo @SAG.AuthorizationGrant s.executions s.executorGrant
   let options = actAs s.beneficiary <> discloseMany
         [s.disclosure, proposalDisclosure, approvedDisclosure,
          proposerDisclosure, approverDisclosure, executorDisclosure]
@@ -219,7 +219,7 @@ test_expiredGrantCannotExecuteApprovedPayment = script do
   setTime start
   s <- setup
   (approved, disclosure) <- createApproval s
-  grant <- F.submitDisclosed s.executions [s.disclosure] do
+  grant <- Fixtures.submitDisclosed s.executions [s.disclosure] do
     exerciseCmd s.treasury App.Treasury_GrantRole with
       member = s.executor; role = Policy.PaymentExecutor
       validFrom = Some start; validUntil = Some end
@@ -234,7 +234,7 @@ test_expiredGrantCannotExecuteApprovedPayment = script do
 test_policyAdministrationAndPendingWorkflowCleanup : Script ()
 test_policyAdministrationAndPendingWorkflowCleanup = script do
   s <- setup
-  F.submitDisclosedMustFail s.operations [s.disclosure] do
+  Fixtures.submitDisclosedMustFail s.operations [s.disclosure] do
     exerciseCmd s.treasury App.Treasury_RotatePolicyEpoch with newPolicyEpoch = 2
   forA_ [1, 0, -1] \epoch -> submitMustFail s.owner do
     exerciseCmd s.treasury App.Treasury_RotatePolicyEpoch with newPolicyEpoch = epoch
@@ -242,7 +242,7 @@ test_policyAdministrationAndPendingWorkflowCleanup = script do
   (approved, disclosure) <- createApproval s
   successor <- submit s.owner do
     exerciseCmd s.treasury App.Treasury_RotatePolicyEpoch with newPolicyEpoch = 2
-  F.submitDisclosedMustFail s.executor [s.disclosure, disclosure] (execute s approved)
+  Fixtures.submitDisclosedMustFail s.executor [s.disclosure, disclosure] (execute s approved)
   submitMustFail s.owner do archiveCmd proposal
   submitMustFail s.owner do archiveCmd approved
   submit [s.owner, s.proposer] do archiveCmd proposal
@@ -262,7 +262,7 @@ test_treasuryAndPaymentPreconditions = script do
          (treasury with executionAuthority = s.approvals)] \invalid ->
     submitMustFail s.owner do createCmd invalid
   forA_ [0.0, -1.0] \amount ->
-    F.submitDisclosedMustFail s.proposer [s.disclosure] do
+    Fixtures.submitDisclosedMustFail s.proposer [s.disclosure] do
       exerciseCmd s.treasury App.Treasury_ProposePayment with
         authorization = auth s.proposer s.proposerGrant
         paymentId = "invalid"; beneficiary = s.beneficiary; amount; currency = "USD"
@@ -302,8 +302,8 @@ test_workflowStateMustMatchItsReferencedTreasury = script do
   forA_ [(proposal with owner = otherOwner), (proposal with treasuryId = "other"),
          (proposal with policyEpoch = 2)] \invalid -> do
     cid <- submit [invalid.owner, s.proposer] do createCmd invalid
-    disclosure <- F.discloseTo @App.PaymentProposal invalid.owner cid
-    F.submitDisclosedMustFail s.approver [s.disclosure, disclosure] (approve s cid)
+    disclosure <- Fixtures.discloseTo @App.PaymentProposal invalid.owner cid
+    Fixtures.submitDisclosedMustFail s.approver [s.disclosure, disclosure] (approve s cid)
   let approval = App.ApprovedPayment with
         owner = s.owner; treasuryCid = s.treasury; treasuryId = "treasury-001"; policyEpoch = 1
         paymentId = "direct"; proposer = s.proposer; approver = s.approver
@@ -311,5 +311,5 @@ test_workflowStateMustMatchItsReferencedTreasury = script do
   forA_ [(approval with owner = otherOwner), (approval with treasuryId = "other"),
          (approval with policyEpoch = 2)] \invalid -> do
     cid <- submit [invalid.owner, s.proposer, s.approver] do createCmd invalid
-    disclosure <- F.discloseTo @App.ApprovedPayment invalid.owner cid
-    F.submitDisclosedMustFail s.executor [s.disclosure, disclosure] (execute s cid)
+    disclosure <- Fixtures.discloseTo @App.ApprovedPayment invalid.owner cid
+    Fixtures.submitDisclosedMustFail s.executor [s.disclosure, disclosure] (execute s cid)

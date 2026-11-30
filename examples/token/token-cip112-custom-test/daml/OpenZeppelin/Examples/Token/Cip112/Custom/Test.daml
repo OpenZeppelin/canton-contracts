@@ -25,7 +25,7 @@ import DA.List (sort)
 import DA.Map qualified as Map
 import DA.Optional (isNone, isSome, optionalToList)
 import DA.Text (isInfixOf)
-import DA.Text qualified as T
+import DA.Text qualified as Text
 import DA.TextMap qualified as TextMap
 import DA.Time (addRelTime, days, hours, time)
 import Daml.Script
@@ -476,9 +476,9 @@ mustLackPauser pauser options cmds = do
   case result of
     Right _ -> abort "submission succeeded without the pauser"
     Left (AuthorizationError msg) -> do
-      let field start end = case T.splitOn start msg of
-            _ :: rest :: _ -> case T.splitOn end rest of
-              value :: _ -> T.splitOn "," value
+      let field start end = case Text.splitOn start msg of
+            _ :: rest :: _ -> case Text.splitOn end rest of
+              value :: _ -> Text.splitOn "," value
               [] -> []
             _ -> []
           required = field "requires authorizers " ", but only "
