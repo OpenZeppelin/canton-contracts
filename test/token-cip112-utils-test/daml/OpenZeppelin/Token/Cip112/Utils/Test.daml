@@ -12,7 +12,7 @@ module OpenZeppelin.Token.Cip112.Utils.Test where
 import DA.Action (unless)
 import DA.Assert ((===))
 import DA.Date (date, Month(Jan))
-import DA.Fail (FailureStatus)
+import DA.Fail (FailureStatus, failedPrecondition, invalidArgument)
 import DA.List (dedupSort)
 import DA.Map qualified as Map
 import DA.Text (isInfixOf)
@@ -691,3 +691,28 @@ testExpireAllocationsRunsTheCheck = do
     createCmd UnitAllocation with claimedView = unitAllocationView admin alice; admin = attacker
   mustFailWith "allocation is signed by another admin" (actAs [admin, attacker])
     (expireOne f (toInterfaceContractId otherSigned) [admin] [admin, attacker])
+
+-- | Each status carries the `errorId`, category, and `meta` a client matches
+-- on. `maxTTL` is 90 days in microseconds.
+testFailureStatusesAreStable : Script ()
+testFailureStatusesAreStable = do
+  let maxTTL = [("maxTTL", "7776000000000")]
+      expect status errorId category meta = do
+        status.errorId === errorId
+        status.category === category
+        status.meta === TextMap.fromList meta
+  admin <- allocateParty "admin"
+  expect (insufficientFundsFailure "TOK" 2.0) "openzeppelin.com/token-cip112-insufficient-funds"
+    failedPrecondition [("instrumentId", "TOK"), ("requiredAmount", "2.0")]
+  expect (holdingLockedFailure (lockUntil admin (Some t0))) "openzeppelin.com/token-cip112-holding-locked"
+    invalidArgument [("expiresAt", show t0)]
+  expect (holdingLockedFailure (lockUntil admin None)) "openzeppelin.com/token-cip112-holding-locked"
+    invalidArgument []
+  expect holdingNotLockedFailure "openzeppelin.com/token-cip112-holding-not-locked" invalidArgument []
+  expect (executionWindowTooLongFailure (days 90)) "openzeppelin.com/token-cip112-execution-window-too-long"
+    failedPrecondition maxTTL
+  expect (settlementDeadlineTooLateFailure (days 90)) "openzeppelin.com/token-cip112-settlement-deadline-too-late"
+    invalidArgument maxTTL
+  expect (requestTooOldFailure (days 90)) "openzeppelin.com/token-cip112-request-too-old"
+    failedPrecondition maxTTL
+  expect allocationNeverExpiresFailure "openzeppelin.com/token-cip112-allocation-never-expires" invalidArgument []
