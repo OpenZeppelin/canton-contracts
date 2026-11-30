@@ -10,9 +10,11 @@ import DA.Time (RelTime, convertRelTimeToMicroseconds)
 import Splice.Api.Token.HoldingV2 qualified as HoldingV2
 
 -- | Raised when the funding of a transfer or an allocation falls short in
--- `instrumentId`, or when a settlement needs more than the allocation
--- locked. `meta` carries `instrumentId`, and the amount missing under
--- `requiredAmount`, as Splice Amulet's `insufficient-funds` does.
+-- `instrumentId`. Also raised when a settlement's outgoing legs and reserve
+-- exceed its locked funding plus its incoming legs. `meta` carries
+-- `instrumentId`, and the amount missing under `requiredAmount`, the key
+-- Splice Amulet's `insufficient-funds` uses:
+-- https://github.com/canton-network/splice/blob/1f01512c3d8ad7299076e343942a0e34974ed10a/daml/splice-amulet/daml/Splice/AmuletRules.daml#L1135-L1144
 -- `errorId`: `openzeppelin.com/token-cip112-insufficient-funds`.
 insufficientFundsFailure : Text -> Decimal -> FailureStatus
 insufficientFundsFailure instrumentId missingAmount = FailureStatus with
