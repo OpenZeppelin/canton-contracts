@@ -68,7 +68,7 @@ template Treasury
       controller authorization.actor
       do
         void $ SAG.requirePermission this self RolePolicy.PaymentProposer authorization
-        assertMsg amountMustBePositiveFailureMsg (amount > 0.0)
+        assertMsg "Payment amount must be positive" (amount > 0.0)
         create PaymentProposal with
           owner
           treasuryCid = self
@@ -84,7 +84,7 @@ template Treasury
       with newPolicyEpoch : Int
       controller owner
       do
-        assertMsg policyEpochMustIncreaseFailureMsg (newPolicyEpoch > policyEpoch)
+        assertMsg "Policy epoch must increase" (newPolicyEpoch > policyEpoch)
         create this with policyEpoch = newPolicyEpoch
 
 -- | Proposal signed by the owner and proposer, with no additional observers.
@@ -197,9 +197,6 @@ template PaymentReceipt
     signatory owner, proposer, approver, executor
     observer beneficiary
 
-amountMustBePositiveFailureMsg : Text
-amountMustBePositiveFailureMsg = "Payment amount must be positive"
-
 wrongTreasuryFailureMsg : Text
 wrongTreasuryFailureMsg = "Workflow state belongs to another treasury policy"
 
@@ -218,6 +215,3 @@ executorNotIndependentFailure = FailureStatus with
   category = invalidArgument
   message = "Executor must differ from proposer and approver"
   meta = TextMap.empty
-
-policyEpochMustIncreaseFailureMsg : Text
-policyEpochMustIncreaseFailureMsg = "Policy epoch must increase"
