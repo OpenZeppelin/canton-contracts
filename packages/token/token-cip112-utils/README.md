@@ -51,17 +51,8 @@ functions, with every template decision left to the caller.
 - `holdingMergeImpl` and `holdingSplitImpl`: the bodies of consuming merge
   and split choices on a holding template, for account parties who
   rebalance without the registry.
-- Seven failure statuses in `OpenZeppelin.Token.Cip112.Utils.Failures`:
-  `insufficientFundsFailure`, `holdingLockedFailure`,
-  `holdingNotLockedFailure`, `executionWindowTooLongFailure`,
-  `settlementDeadlineTooLateFailure`, `requestTooOldFailure`, and
-  `allocationNeverExpiresFailure`. Each is a `FailureStatus` with a stable
-  `errorId` under `openzeppelin.com/token-cip112-`, so an off-ledger client
-  matches the id in the `DAML_FAILURE` error, and `meta` carries the amount
-  missing, the lock's expiry, or the registry's `maxTTL`. The deadline checks
-  raise the stdlib's `stdlib.daml.com/deadline-exceeded` and
-  `stdlib.daml.com/deadline-not-exceeded`. A malformed request fails with a
-  plain message.
+- `OpenZeppelin.Token.Cip112.Utils.Failures`: the failure statuses a client can
+  act on, each with a stable `errorId` under `openzeppelin.com/token-cip112-`.
 
 The functions read and return the `RegistryConfig`,
 `TransferInstructionState`, and `AllocationState` records of
