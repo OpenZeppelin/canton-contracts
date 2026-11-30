@@ -3,7 +3,8 @@
 module OpenZeppelin.Api.TimelockV1Test where
 
 import DA.Assert ((===))
-import DA.Fail (FailureStatus)
+import DA.Fail (FailureStatus, failedPrecondition, invalidArgument)
+import qualified DA.TextMap as TextMap
 import DA.Time (RelTime, addRelTime, days, hours, minutes)
 import Daml.Script
 
@@ -615,6 +616,13 @@ test_failureStatusesAreDistinct = script do
   notCancellerFailure.errorId === "openzeppelin.com/timelock-not-canceller"
   pendingMismatchFailure.errorId === "openzeppelin.com/timelock-pending-mismatch"
   invalidAuthorityFailure.errorId === "openzeppelin.com/timelock-invalid-authority"
+  (notExpiredFailure None).category === invalidArgument
+  (notExpiredFailure None).meta === TextMap.empty
+  (notExpiredFailure (Some t)).category === failedPrecondition
+  (notExpiredFailure (Some t)).meta === TextMap.singleton "expiresAt" (show t)
+  (notReadyFailure t).meta === TextMap.singleton "readyAt" (show t)
+  (expiredFailure t).meta === TextMap.singleton "expiresAt" (show t)
+  (delayTooShortFailure (days 1)).meta === TextMap.singleton "minDelay" "86400000000"
 
 -- Direct calls enforce the same lifecycle as calls through Operation.
 -------------------------------------------------------
