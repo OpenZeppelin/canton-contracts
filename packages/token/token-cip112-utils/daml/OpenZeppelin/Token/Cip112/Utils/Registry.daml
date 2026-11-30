@@ -3,6 +3,7 @@
 module OpenZeppelin.Token.Cip112.Utils.Registry where
 
 import DA.Assert (assertDeadlineExceeded)
+import DA.Fail (failWithStatus)
 import DA.Foldable (forA_)
 
 import Splice.Api.Token.MetadataV1
@@ -12,6 +13,7 @@ import Splice.Api.Token.TransferInstructionV2 qualified as TransferInstructionV2
 import Splice.TokenStandard.Utils
 
 import OpenZeppelin.Token.Cip112.TypesV1
+import OpenZeppelin.Token.Cip112.Utils.Failures
 import OpenZeppelin.Token.Cip112.Utils.Holding (addRelTimeSaturating)
 import OpenZeppelin.Token.Cip112.Utils.Transfer
 import OpenZeppelin.Token.Cip112.Utils.Allocation
@@ -85,7 +87,7 @@ expireAllocationsImpl check admin cancelArgs =
     v <- pinAllocationTo @t check allocCid
     requireMatchExpected ("allocation.admin", v.allocation.admin) admin
     case v.expiresAt of
-      None -> fail "cannot expire an allocation without an expiry time"
+      None -> failWithStatus allocationNeverExpiresFailure
       Some expiresAt -> assertDeadlineExceeded "allocation.expiresAt" expiresAt
     _ <- exercise allocCid cancelArg
     pure ()

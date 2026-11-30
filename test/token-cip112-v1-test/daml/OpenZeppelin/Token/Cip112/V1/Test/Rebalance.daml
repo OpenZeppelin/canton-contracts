@@ -9,7 +9,7 @@ module OpenZeppelin.Token.Cip112.V1.Test.Rebalance where
 import DA.Assert ((===))
 import DA.Foldable (forA_)
 import DA.List (dedup)
-import DA.Optional (isSome, optionalToList)
+import DA.Optional (fromSome, isSome, optionalToList)
 import DA.TextMap qualified as TextMap
 import DA.Time (addRelTime, microseconds)
 import Daml.Script
@@ -21,8 +21,9 @@ import Splice.TokenStandard.Utils (basicAccount, reasonFromMeta)
 
 import OpenZeppelin.Token.Cip112.V1.Holding
 import OpenZeppelin.Token.Cip112.V1.Transfer
+import OpenZeppelin.Token.Cip112.Utils.Failures
 import OpenZeppelin.Token.Cip112.V1.Test.Fixtures
-import OpenZeppelin.Token.Cip112.V1.Test.ForeignAllocation (mustFailWith)
+import OpenZeppelin.Token.Cip112.V1.Test.ForeignAllocation (mustFailWith, mustFailWithStatus)
 import OpenZeppelin.Token.Cip112.V1.Test.Guard (holdingIn, lockedBy)
 
 asHolding : ContractId TokenHolding -> ContractId HoldingV2.Holding
@@ -163,11 +164,13 @@ testRebalanceRefusesALockedHolding = do
   s@Scenario{..} <- setup
   (instrCid, locked) <- alicePendingTransfer s
   unlocked <- mint admin alice 1.0
-  mustFailWith "holding is locked" (actAs alice) (mergeCmd locked [unlocked])
-  mustFailWith "holding is locked" (actAs alice) (splitCmd locked [3.0, 4.0])
+  Some lockedHolding <- queryContractId alice locked
+  let lockedFailure = holdingLockedFailure (fromSome lockedHolding.holding.lock)
+  mustFailWithStatus lockedFailure (actAs alice) (mergeCmd locked [unlocked])
+  mustFailWithStatus lockedFailure (actAs alice) (splitCmd locked [3.0, 4.0])
   setTime t4
-  mustFailWith "holding is locked" (actAs alice) (mergeCmd locked [unlocked])
-  mustFailWith "holding is locked" (actAs alice) (splitCmd locked [3.0, 4.0])
+  mustFailWithStatus lockedFailure (actAs alice) (mergeCmd locked [unlocked])
+  mustFailWithStatus lockedFailure (actAs alice) (splitCmd locked [3.0, 4.0])
   _ <- submit (actAs alice) (mergeCmd unlocked [locked])
   assertNoLocks alice
   -- 3 of change from the transfer's funding, then 1 + 7 merged.
@@ -213,7 +216,8 @@ testMergeRefusesAnIndefinitelyLockedInput = do
   h <- mint admin alice 1.0
   input <- holdingIn admin (basicAccount alice) "TOK" 5.0 (lockedBy [admin] None)
   setTime t4
-  mustFailWith "input holding is locked indefinitely" (actAs alice) (mergeCmd h [input])
+  mustFailWithStatus (holdingLockedFailure (fromSome (lockedBy [admin] None))) (actAs alice)
+    (mergeCmd h [input])
   holdingAmounts alice >>= (=== [1.0, 5.0])
 
 -- | The merge body holds the admin's authority, so archiving a holding

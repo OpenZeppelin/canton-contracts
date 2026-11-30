@@ -126,7 +126,7 @@ test_executorMustDifferFromBothEarlierActors = script do
   (approved, disclosure) <- createApproval s
   forA_ [s.proposer, s.approver] \member -> do
     grant <- F.grantRole s.owner s.treasury s.executions member Policy.PaymentExecutor
-    F.submitDisclosedMustFail member [s.disclosure, disclosure] do
+    F.submitDisclosedMustFailWith App.executorNotIndependentFailure member [s.disclosure, disclosure] do
       exerciseCmd approved App.ApprovedPayment_Execute with authorization = auth member grant
   active <- queryContractId s.owner approved
   assertMsg "failed duty checks must preserve the approval" (Optional.isSome active)

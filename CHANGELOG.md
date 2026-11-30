@@ -83,6 +83,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
   untouched, and the holding bodies unlock an expired lock for the account
   parties or for the admin alone. It defines no serializable types and
   depends on `openzeppelin-token-cip112-types-v1`.
+- `OpenZeppelin.Token.Cip112.Utils.Failures` holds the seven failure
+  statuses of the workflows, each with a stable `errorId` under
+  `openzeppelin.com/token-cip112-`: insufficient funds, a locked holding, an
+  unlocked holding, an execution window or a settlement deadline beyond
+  `maxTTL`, a request older than `maxTTL`, and an allocation without an
+  expiry.
 - `HoldingOps` consumes holdings through three operations: `fundHolding`
   for caller-supplied inputs, `deliverHolding` for locked funding paid out,
   and `returnHolding` for locked funding returned to its owner. A rule in

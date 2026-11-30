@@ -1,0 +1,86 @@
+-- | The failure statuses of the CIP-0112 workflows. Each reaches the Ledger
+-- API as a `DAML_FAILURE` error carrying the `errorId` below, so a client
+-- matches on the id.
+module OpenZeppelin.Token.Cip112.Utils.Failures where
+
+import DA.Fail (FailureStatus(..), failedPrecondition, invalidArgument)
+import DA.TextMap qualified as TextMap
+import DA.Time (RelTime, convertRelTimeToMicroseconds)
+
+import Splice.Api.Token.HoldingV2 qualified as HoldingV2
+
+-- | Raised when the funding of a transfer or an allocation falls short in
+-- `instrumentId`, or when a settlement needs more than the allocation
+-- locked. `meta` carries `instrumentId`, and the amount missing under
+-- `requiredAmount`, as Splice Amulet's `insufficient-funds` does.
+-- `errorId`: `openzeppelin.com/token-cip112-insufficient-funds`.
+insufficientFundsFailure : Text -> Decimal -> FailureStatus
+insufficientFundsFailure instrumentId missingAmount = FailureStatus with
+  errorId = "openzeppelin.com/token-cip112-insufficient-funds"
+  category = failedPrecondition
+  message = "Insufficient funds: missing " <> show missingAmount <> " of " <> instrumentId
+  meta = TextMap.fromList
+    [("instrumentId", instrumentId), ("requiredAmount", show missingAmount)]
+
+-- | Raised on the exercised holding of a merge or a split that carries a
+-- lock, even an expired one, and on an input or an unlock whose lock never
+-- expires. `meta` carries the lock's `expiresAt` when it has one.
+-- `errorId`: `openzeppelin.com/token-cip112-holding-locked`.
+holdingLockedFailure : HoldingV2.Lock -> FailureStatus
+holdingLockedFailure lock = FailureStatus with
+  errorId = "openzeppelin.com/token-cip112-holding-locked"
+  category = invalidArgument
+  message = case lock.expiresAt of
+    None -> "The holding is locked indefinitely"
+    Some _ -> "The holding is locked"
+  meta = optional TextMap.empty (TextMap.singleton "expiresAt" . show) lock.expiresAt
+
+-- | Raised when an unlock runs on a holding without a lock.
+-- `errorId`: `openzeppelin.com/token-cip112-holding-not-locked`.
+holdingNotLockedFailure : FailureStatus
+holdingNotLockedFailure = FailureStatus with
+  errorId = "openzeppelin.com/token-cip112-holding-not-locked"
+  category = invalidArgument
+  message = "The holding is not locked"
+  meta = TextMap.empty
+
+-- | Raised when a transfer's `executeBefore` lies more than the registry's
+-- `maxTTL` after the ledger time. `meta` carries `maxTTL` in microseconds.
+-- `errorId`: `openzeppelin.com/token-cip112-execution-window-too-long`.
+executionWindowTooLongFailure : RelTime -> FailureStatus
+executionWindowTooLongFailure maxTTL = FailureStatus with
+  errorId = "openzeppelin.com/token-cip112-execution-window-too-long"
+  category = failedPrecondition
+  message = "The execution window exceeds the registry's maximum TTL"
+  meta = TextMap.singleton "maxTTL" (show (convertRelTimeToMicroseconds maxTTL))
+
+-- | Raised when an allocation's settlement deadline lies more than the
+-- registry's `maxTTL` after its `requestedAt`. `meta` carries `maxTTL` in
+-- microseconds.
+-- `errorId`: `openzeppelin.com/token-cip112-settlement-deadline-too-late`.
+settlementDeadlineTooLateFailure : RelTime -> FailureStatus
+settlementDeadlineTooLateFailure maxTTL = FailureStatus with
+  errorId = "openzeppelin.com/token-cip112-settlement-deadline-too-late"
+  category = invalidArgument
+  message = "The settlement deadline exceeds the registry's maximum TTL after requestedAt"
+  meta = TextMap.singleton "maxTTL" (show (convertRelTimeToMicroseconds maxTTL))
+
+-- | Raised when the ledger time lies more than the registry's `maxTTL` after
+-- the `requestedAt` of a transfer or an allocation. `meta` carries `maxTTL`
+-- in microseconds.
+-- `errorId`: `openzeppelin.com/token-cip112-request-too-old`.
+requestTooOldFailure : RelTime -> FailureStatus
+requestTooOldFailure maxTTL = FailureStatus with
+  errorId = "openzeppelin.com/token-cip112-request-too-old"
+  category = failedPrecondition
+  message = "The request is older than the registry's maximum TTL"
+  meta = TextMap.singleton "maxTTL" (show (convertRelTimeToMicroseconds maxTTL))
+
+-- | Raised when an admin expiry names an allocation without an `expiresAt`.
+-- `errorId`: `openzeppelin.com/token-cip112-allocation-never-expires`.
+allocationNeverExpiresFailure : FailureStatus
+allocationNeverExpiresFailure = FailureStatus with
+  errorId = "openzeppelin.com/token-cip112-allocation-never-expires"
+  category = invalidArgument
+  message = "The allocation has no expiry time"
+  meta = TextMap.empty

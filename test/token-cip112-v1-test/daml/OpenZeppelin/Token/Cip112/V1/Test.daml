@@ -31,8 +31,9 @@ import OpenZeppelin.Token.Cip112.V1.Allocation
 import OpenZeppelin.Token.Cip112.V1.Holding
 import OpenZeppelin.Token.Cip112.V1.Registry
 import OpenZeppelin.Token.Cip112.V1.Transfer
+import OpenZeppelin.Token.Cip112.Utils.Failures
 import OpenZeppelin.Token.Cip112.V1.Test.AuthorizerContext
-import OpenZeppelin.Token.Cip112.V1.Test.ForeignAllocation (expireCmd, mustFailWith)
+import OpenZeppelin.Token.Cip112.V1.Test.ForeignAllocation (expireCmd, mustFailWith, mustFailWithStatus)
 import OpenZeppelin.Token.Cip112.V1.Test.Guard (allocateCmd, settleCmd, transferCmd)
 import OpenZeppelin.Token.Cip112.V1.Test.Fixtures
 
@@ -918,14 +919,14 @@ testTransferMaxTTLBoundaries = do
   input3 <- mint admin alice 10.0
   _ <- pendingCid =<< instructTransfer s [alice]
     ((mkTransfer s alice bob 7.0 [input1]) with executeBefore = latest)
-  mustFailWith "transfer execution window exceeds the registry's maximum TTL" asAlice
+  mustFailWithStatus (executionWindowTooLongFailure (days 90)) asAlice
     (transferCmd s [alice] ((mkTransfer s alice bob 7.0 [input2]) with executeBefore = latest `addRelTime` microseconds 1))
   _ <- pendingCid =<< instructTransfer s [alice]
     ((mkTransfer s alice bob 7.0 [input2]) with requestedAt = oldest)
-  mustFailWith "transfer requestedAt is older than the registry's maximum TTL" asAlice
+  mustFailWithStatus (requestTooOldFailure (days 90)) asAlice
     (transferCmd s [alice] ((mkTransfer s alice bob 7.0 [input3]) with requestedAt = oldest `addRelTime` negate (microseconds 1)))
   _ <- submit admin (offerCmd latest)
-  mustFailWith "transfer execution window exceeds the registry's maximum TTL" (actAs admin)
+  mustFailWithStatus (executionWindowTooLongFailure (days 90)) (actAs admin)
     (offerCmd (latest `addRelTime` microseconds 1))
 
 -- | An allocation's `maxTTL` bounds count from `requestedAt` (`t0`). A
@@ -956,7 +957,7 @@ testAllocationMaxTTLBoundaries = do
     (allocateCmd s [alice] open (oldest `addRelTime` microseconds 1) [input2])
   Some v2 <- queryInterfaceContractId @AllocationV2.Allocation alice almostStale
   v2.expiresAt === Some (t1 `addRelTime` microseconds 1)
-  mustFailWith "requestedAt is older than the registry's maximum TTL" asAlice
+  mustFailWithStatus (requestTooOldFailure (days 90)) asAlice
     (allocateCmd s [alice] open (oldest `addRelTime` negate (microseconds 1)) [input3])
 
 -- | Expiry comes from the submission, not from when the factory runs.
@@ -1919,7 +1920,7 @@ testOfferMintAuthorityAndBounds = do
         reason = "mint"
   mustFailWith "transfer must be well formed" (actAs admin) $
     exerciseCmd rulesCid (offer with amount = 0.0)
-  mustFailWith "transfer execution window exceeds the registry's maximum TTL" (actAs admin) $
+  mustFailWithStatus (executionWindowTooLongFailure (days 90)) (actAs admin) $
     exerciseCmd rulesCid (offer with executeBefore = t1 `addRelTime` days 91)
 
 -- Burn

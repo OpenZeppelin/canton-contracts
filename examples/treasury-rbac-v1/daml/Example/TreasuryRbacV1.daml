@@ -2,7 +2,10 @@
 -- Example-only 0.x contracts; migration and payment-ID uniqueness belong to the application.
 module Example.TreasuryRbacV1 where
 
+import DA.Action (unless)
+import DA.Fail (FailureStatus (..), failWithStatus, invalidArgument)
 import DA.Functor (void)
+import qualified DA.TextMap as TextMap
 import qualified Example.TreasuryRbacV1.RolePolicy as RolePolicy
 import qualified OpenZeppelin.ScopedAuthorizationGrantV1 as SAG
 
@@ -112,8 +115,7 @@ template PaymentProposal
             && treasury.treasuryId == treasuryId
             && treasury.policyEpoch == policyEpoch)
         void $ SAG.requirePermission treasury treasuryCid RolePolicy.PaymentApprover authorization
-        assertMsg proposerCannotApproveFailureMsg
-          (proposer /= authorization.actor)
+        unless (proposer /= authorization.actor) (failWithStatus proposerCannotApproveFailure)
         create ApprovedPayment with
           owner
           treasuryCid
@@ -155,9 +157,8 @@ template ApprovedPayment
             && treasury.treasuryId == treasuryId
             && treasury.policyEpoch == policyEpoch)
         void $ SAG.requirePermission treasury treasuryCid RolePolicy.PaymentExecutor authorization
-        assertMsg executorMustBeIndependentFailureMsg
-          (authorization.actor /= proposer
-            && authorization.actor /= approver)
+        unless (authorization.actor /= proposer && authorization.actor /= approver)
+          (failWithStatus executorNotIndependentFailure)
         create PaymentReceipt with
           owner
           treasuryCid
@@ -202,11 +203,21 @@ amountMustBePositiveFailureMsg = "Payment amount must be positive"
 wrongTreasuryFailureMsg : Text
 wrongTreasuryFailureMsg = "Workflow state belongs to another treasury policy"
 
-proposerCannotApproveFailureMsg : Text
-proposerCannotApproveFailureMsg = "Proposer cannot approve the same payment"
+-- | Raised when the proposer of a payment approves it.
+proposerCannotApproveFailure : FailureStatus
+proposerCannotApproveFailure = FailureStatus with
+  errorId = "example.com/treasury-proposer-cannot-approve"
+  category = invalidArgument
+  message = "Proposer cannot approve the same payment"
+  meta = TextMap.empty
 
-executorMustBeIndependentFailureMsg : Text
-executorMustBeIndependentFailureMsg = "Executor must differ from proposer and approver"
+-- | Raised when the proposer or the approver of a payment executes it.
+executorNotIndependentFailure : FailureStatus
+executorNotIndependentFailure = FailureStatus with
+  errorId = "example.com/treasury-executor-not-independent"
+  category = invalidArgument
+  message = "Executor must differ from proposer and approver"
+  meta = TextMap.empty
 
 policyEpochMustIncreaseFailureMsg : Text
 policyEpochMustIncreaseFailureMsg = "Policy epoch must increase"

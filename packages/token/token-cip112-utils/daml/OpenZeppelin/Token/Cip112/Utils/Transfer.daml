@@ -11,6 +11,7 @@ module OpenZeppelin.Token.Cip112.Utils.Transfer where
 
 import DA.Action (unless)
 import DA.Assert (assertDeadlineExceeded, assertWithinDeadline)
+import DA.Fail (failWithStatus)
 import DA.List (dedupSort)
 import DA.Map qualified as Map
 import DA.Optional (fromOptional)
@@ -25,6 +26,7 @@ import Splice.TokenStandard.Utils
 
 import OpenZeppelin.Token.Cip112.TypesV1
 import OpenZeppelin.Token.Cip112.Utils.Holding
+import OpenZeppelin.Token.Cip112.Utils.Failures
 
 -- | Constructor of the owner's transfer-instruction template.
 type CreateTransferInstruction =
@@ -180,10 +182,10 @@ executeTransfer config ops context createInstruction oneStep transfer = do
     debitHoldings (consumeUnlockedHolding ops context admin transfer.sender) transfer.inputHoldingCids
   funded <- case TextMap.toList inputAmounts of
     [(instrumentId, amount)] | instrumentId == transfer.instrumentId.id -> pure amount
-    [] -> fail "transfer requires input holdings to fund it"
+    [] -> pure 0.0
     _ -> fail "input holdings must all match the transfer's instrument"
-  require' ("funding for " <> transfer.instrumentId.id, funded)
-    isGreaterOrEqualR ("transfer.amount", transfer.amount)
+  unless (funded >= transfer.amount) $
+    failWithStatus (insufficientFundsFailure transfer.instrumentId.id (transfer.amount - funded))
   let sources = sourcesFor transfer.instrumentId.id inputSources
   senderChangeCids <-
     if funded > transfer.amount
@@ -240,10 +242,10 @@ validateTransfer config transfer = do
   assertWithinDeadline "transfer.executeBefore" transfer.executeBefore
   -- executeBefore - maxTTL <= ledger time
   windowWithinTTL <- isLedgerTimeGE (transfer.executeBefore `addRelTimeSaturating` negate config.maxTTL)
-  require "transfer execution window exceeds the registry's maximum TTL" windowWithinTTL
+  unless windowWithinTTL (failWithStatus (executionWindowTooLongFailure config.maxTTL))
   -- ledger time <= requestedAt + maxTTL
   requestWithinTTL <- isLedgerTimeAtMost (transfer.requestedAt `addRelTimeSaturating` config.maxTTL)
-  require "transfer requestedAt is older than the registry's maximum TTL" requestWithinTTL
+  unless requestWithinTTL (failWithStatus (requestTooOldFailure config.maxTTL))
 
 -- | Pay out any locked funding beyond the transferred amount, per
 -- instrument, so accepting can never destroy value. Each surplus holding's

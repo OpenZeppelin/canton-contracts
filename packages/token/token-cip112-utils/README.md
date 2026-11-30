@@ -6,7 +6,7 @@ functions, with every template decision left to the caller.
 | Field | Value |
 |---|---|
 | Package | `openzeppelin-token-cip112-utils` |
-| Public modules | `OpenZeppelin.Token.Cip112.Utils.Holding`, `.Transfer`, `.Allocation`, `.Registry` |
+| Public modules | `OpenZeppelin.Token.Cip112.Utils.Holding`, `.Transfer`, `.Allocation`, `.Registry`, `.Failures` |
 | Depends on | `openzeppelin-token-cip112-types-v1` |
 | Version | `0.1.0` |
 | Status | Pre-release; unaudited |
@@ -51,6 +51,17 @@ functions, with every template decision left to the caller.
 - `holdingMergeImpl` and `holdingSplitImpl`: the bodies of consuming merge
   and split choices on a holding template, for account parties who
   rebalance without the registry.
+- Seven failure statuses in `OpenZeppelin.Token.Cip112.Utils.Failures`:
+  `insufficientFundsFailure`, `holdingLockedFailure`,
+  `holdingNotLockedFailure`, `executionWindowTooLongFailure`,
+  `settlementDeadlineTooLateFailure`, `requestTooOldFailure`, and
+  `allocationNeverExpiresFailure`. Each is a `FailureStatus` with a stable
+  `errorId` under `openzeppelin.com/token-cip112-`, so an off-ledger client
+  matches the id in the `DAML_FAILURE` error, and `meta` carries the amount
+  missing, the lock's expiry, or the registry's `maxTTL`. The deadline checks
+  raise the stdlib's `stdlib.daml.com/deadline-exceeded` and
+  `stdlib.daml.com/deadline-not-exceeded`. A malformed request fails with a
+  plain message.
 
 The functions read and return the `RegistryConfig`,
 `TransferInstructionState`, and `AllocationState` records of
