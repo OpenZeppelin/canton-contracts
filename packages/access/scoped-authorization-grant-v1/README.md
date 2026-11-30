@@ -264,22 +264,27 @@ Neither check helper produces a `Use` event, whether its result is success or fa
 `requireAuthorization`, `requirePermission`, and `requireAuthorityOrGrant` raise
 them with
 [`DA.Fail.failWithStatus`](https://docs.canton.network/appdev/reference/daml-standard-library/da-fail).
-The helpers use these stable IDs and metadata. Grant checks run in the order
-shown and stop at the first mismatch:
+The helpers use these stable IDs and metadata. The module exports each status
+by name, so a consumer of `checkAuthorization` or `checkPermission` can compare
+a returned status with it. Grant checks run in the order shown and stop at the
+first mismatch:
 
-| Error ID | Metadata | Raised by |
-|---|---|---|
-| `openzeppelin.com/scoped-authorization-grant-authority-mismatch` | `expected`, `actual`: issuing parties | All helpers |
-| `openzeppelin.com/scoped-authorization-grant-grantee-mismatch` | `expected`, `actual`: actor and grant grantee | All helpers |
-| `openzeppelin.com/scoped-authorization-grant-scope-mismatch` | `fields`: comma-separated mismatched scope field names | All helpers |
-| `openzeppelin.com/scoped-authorization-grant-not-yet-valid` | `validFrom`: inclusive lower bound | All helpers |
-| `openzeppelin.com/scoped-authorization-grant-expired` | `validUntil`: exclusive upper bound | All helpers |
-| `openzeppelin.com/scoped-authorization-grant-required` | `expected`, `actual`: expected authority and actor | `requireAuthorityOrGrant` without a grant, when the actor is not the expected authority |
+| Status | Error ID | Metadata | Raised by |
+|---|---|---|---|
+| `authorityMismatchFailure` | `openzeppelin.com/scoped-authorization-grant-authority-mismatch` | `expected`, `actual`: issuing parties | All helpers |
+| `granteeMismatchFailure` | `openzeppelin.com/scoped-authorization-grant-grantee-mismatch` | `expected`, `actual`: actor and grant grantee | All helpers |
+| `scopeMismatchFailure` | `openzeppelin.com/scoped-authorization-grant-scope-mismatch` | `fields`: comma-separated mismatched scope field names | All helpers |
+| `notYetValidFailure` | `openzeppelin.com/scoped-authorization-grant-not-yet-valid` | `validFrom`: inclusive lower bound | All helpers |
+| `expiredFailure` | `openzeppelin.com/scoped-authorization-grant-expired` | `validUntil`: exclusive upper bound | All helpers |
+| `grantRequiredFailure` | `openzeppelin.com/scoped-authorization-grant-required` | `expected`, `actual`: expected authority and actor | `requireAuthorityOrGrant` without a grant, when the actor is not the expected authority |
 
 Direct `AuthorizationGrant_Use` calls raise the same validity-window failures.
 
-All statuses use `failedPrecondition` (`FAILED_PRECONDITION`). For a returned
-status, inspect `errorId` and `meta`; returning `Left` does not fail the transaction.
+`notYetValidFailure` and `expiredFailure` use `failedPrecondition`
+(`FAILED_PRECONDITION`), since they depend on ledger time. The others use
+`invalidArgument` (`INVALID_ARGUMENT`), since the same grant and requirement
+never match. For a returned status, inspect `errorId` and `meta`; returning
+`Left` does not fail the transaction.
 For an aborted transaction, match the Ledger API's
 `ErrorInfo.reason = DAML_FAILURE` and `metadata.error_id`, rather than parsing
 the human-readable message. Raised failures abort the transaction and cannot be

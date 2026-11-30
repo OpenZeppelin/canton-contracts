@@ -3,7 +3,7 @@
 module OpenZeppelin.Pausable.Utils.Test.Fixtures where
 
 import DA.Action (unless)
-import DA.Fail (FailureCategory (..), FailureStatus (..), failWithStatus)
+import DA.Fail (failWithStatus, FailureStatus(..), failedPrecondition)
 import qualified DA.TextMap as TextMap
 
 import OpenZeppelin.Api.PausableV1
@@ -14,7 +14,7 @@ import OpenZeppelin.Pausable.Utils
 mkFixtureFailure : Text -> Text -> FailureStatus
 mkFixtureFailure name message = FailureStatus with
   errorId = "example.com/pausable-test-" <> name
-  category = InvalidGivenCurrentSystemStateOther
+  category = failedPrecondition
   message
   meta = TextMap.empty
 

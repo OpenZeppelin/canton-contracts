@@ -3,7 +3,7 @@
 module Example.TreasuryRbacV1 where
 
 import DA.Action (unless)
-import DA.Fail (FailureStatus (..), failWithStatus, invalidArgument)
+import DA.Fail (failWithStatus, FailureStatus(..), invalidArgument)
 import DA.Functor (void)
 import qualified DA.TextMap as TextMap
 import qualified Example.TreasuryRbacV1.RolePolicy as RolePolicy

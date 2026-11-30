@@ -1,10 +1,10 @@
 module OpenZeppelin.ScopedAuthorizationGrantV1Test where
 
+import DA.Assert ((===))
 import DA.Date (Month(Jan), date)
-import qualified DA.Fail as Fail
+import DA.Fail (FailureStatus)
 import DA.Foldable (forA_)
 import DA.Functor (void)
-import qualified DA.TextMap as TextMap
 import DA.Time (time)
 import Daml.Script
 
@@ -48,17 +48,11 @@ submitDisclosedMustFail actor contractDisclosures =
   submitMustFail (actAs actor <> discloseMany contractDisclosures)
 
 submitDisclosedMustFailWith
-  : Text -> [(Text, Text)] -> Party -> [Disclosure] -> Commands a -> Script ()
-submitDisclosedMustFailWith expectedId expectedMetadata actor contractDisclosures commands = do
+  : FailureStatus -> Party -> [Disclosure] -> Commands a -> Script ()
+submitDisclosedMustFailWith expected actor contractDisclosures commands = do
   result <- submitWithError (actAs actor <> discloseMany contractDisclosures) commands
   case result of
-    FailureStatusError status -> do
-      assertMsg ("unexpected failure ID: " <> show status)
-        (status.errorId == expectedId)
-      assertMsg ("unexpected failure category: " <> show status)
-        (status.category == Fail.failedPrecondition)
-      assertMsg ("unexpected failure metadata: " <> show status)
-        (status.meta == TextMap.fromList expectedMetadata)
+    FailureStatusError actual -> actual === expected
     other -> fail $ "expected FailureStatusError, got " <> show other
 
 treasuryScope : Int -> AuthorizationScope
@@ -138,8 +132,7 @@ test_wrongAuthorityFails = script do
   check <- submit authority do
     createCmd AuthorizationCheck with authority; requiredScope = treasuryScope 1
   checkDisclosure <- discloseTo @AuthorizationCheck authority check
-  submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-authority-mismatch"
-    [("expected", partyToText authority), ("actual", partyToText otherAuthority)]
+  submitDisclosedMustFailWith (authorityMismatchFailure authority otherAuthority)
     actor [checkDisclosure] do
       exerciseCmd check AuthorizationCheck_Run with
         authorization = Authorization with actor; grantCid = grant
@@ -156,15 +149,15 @@ test_wrongScopeFails = script do
   let expectedScope = (treasuryScope 1) with
         resourceInstanceCid = Some (coerceContractId expectedAnchor)
   let wrongScopes =
-        [ ("namespace", (expectedScope with namespace = "com.example.other"))
-        , ("resourceType", (expectedScope with resourceType = "vault"))
-        , ("resourceId", (expectedScope with resourceId = "treasury-002"))
-        , ("resourceInstanceCid", (expectedScope with resourceInstanceCid = None))
-        , ("resourceInstanceCid", (expectedScope with
+        [ (["namespace"], (expectedScope with namespace = "com.example.other"))
+        , (["resourceType"], (expectedScope with resourceType = "vault"))
+        , (["resourceId"], (expectedScope with resourceId = "treasury-002"))
+        , (["resourceInstanceCid"], (expectedScope with resourceInstanceCid = None))
+        , (["resourceInstanceCid"], (expectedScope with
             resourceInstanceCid = Some (coerceContractId otherAnchor)))
-        , ("permission", (expectedScope with permission = "withdraw"))
-        , ("policyEpoch", (expectedScope with policyEpoch = 2))
-        , ("namespace,resourceType,resourceId,permission,policyEpoch,resourceInstanceCid",
+        , (["permission"], (expectedScope with permission = "withdraw"))
+        , (["policyEpoch"], (expectedScope with policyEpoch = 2))
+        , (["namespace", "resourceType", "resourceId", "permission", "policyEpoch", "resourceInstanceCid"],
             (expectedScope with
               namespace = "com.example.other"
               resourceType = "vault"
@@ -181,7 +174,7 @@ test_wrongScopeFails = script do
       createCmd AuthorizationGrant with
         authority; grantee = actor; scope = wrongScope
         validFrom = None; validUntil = None
-    submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-scope-mismatch" [("fields", fields)]
+    submitDisclosedMustFailWith (scopeMismatchFailure fields)
       actor [checkDisclosure] do
         exerciseCmd check AuthorizationCheck_Run with
           authorization = Authorization with actor; grantCid = grant
@@ -195,7 +188,7 @@ test_wrongScopeFails = script do
   logicalCheck <- submit authority do
     createCmd AuthorizationCheck with authority; requiredScope = treasuryScope 1
   logicalCheckDisclosure <- discloseTo @AuthorizationCheck authority logicalCheck
-  submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-scope-mismatch" [("fields", "resourceInstanceCid")]
+  submitDisclosedMustFailWith (scopeMismatchFailure ["resourceInstanceCid"])
     actor [logicalCheckDisclosure] do
       exerciseCmd logicalCheck AuthorizationCheck_Run with
         authorization = Authorization with actor; grantCid = exactGrant
@@ -217,8 +210,7 @@ test_granteeBindingRejectsStolenGrant = script do
     createCmd AuthorizationCheck with authority; requiredScope = treasuryScope 1
   checkDisclosure <- discloseTo @AuthorizationCheck authority check
   grantDisclosure <- discloseTo @AuthorizationGrant authority grant
-  submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-grantee-mismatch"
-    [("expected", partyToText bob), ("actual", partyToText alice)]
+  submitDisclosedMustFailWith (granteeMismatchFailure bob alice)
     bob [checkDisclosure, grantDisclosure] do
       exerciseCmd check AuthorizationCheck_Run with
         authorization = Authorization with actor = bob; grantCid = grant
@@ -259,7 +251,7 @@ test_notYetValidThenValidAtLowerBound = script do
   check <- submit authority do
     createCmd AuthorizationCheck with authority; requiredScope = treasuryScope 1
   checkDisclosure <- discloseTo @AuthorizationCheck authority check
-  submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-not-yet-valid" [("validFrom", show t1)]
+  submitDisclosedMustFailWith (notYetValidFailure t1)
     actor [checkDisclosure] do
       exerciseCmd check AuthorizationCheck_Run with
         authorization = Authorization with actor; grantCid = grant
@@ -287,7 +279,7 @@ test_validThenExpiredAtUpperBound = script do
     exerciseCmd check AuthorizationCheck_Run with
       authorization = Authorization with actor; grantCid = grant
   setTime t1
-  submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-expired" [("validUntil", show t1)]
+  submitDisclosedMustFailWith (expiredFailure t1)
     actor [checkDisclosure] do
       exerciseCmd check AuthorizationCheck_Run with
         authorization = Authorization with actor; grantCid = grant

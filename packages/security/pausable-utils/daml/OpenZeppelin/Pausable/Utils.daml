@@ -21,7 +21,7 @@
 module OpenZeppelin.Pausable.Utils where
 
 import DA.Action (unless, when)
-import DA.Fail (FailureCategory (..), FailureStatus (..), failWithStatus)
+import DA.Fail (failWithStatus, FailureStatus(..), failedPrecondition)
 import qualified DA.TextMap as TextMap
 
 import OpenZeppelin.Api.PausableV1 (Pausable)
@@ -73,7 +73,7 @@ isPaused x = (view (toInterface @Pausable x)).paused
 enforcedPauseFailure : FailureStatus
 enforcedPauseFailure = FailureStatus with
   errorId = "openzeppelin.com/pausable-enforced-pause"
-  category = InvalidGivenCurrentSystemStateOther
+  category = failedPrecondition
   message = "The contract is paused"
   meta = TextMap.empty
 
@@ -82,6 +82,6 @@ enforcedPauseFailure = FailureStatus with
 expectedPauseFailure : FailureStatus
 expectedPauseFailure = FailureStatus with
   errorId = "openzeppelin.com/pausable-expected-pause"
-  category = InvalidGivenCurrentSystemStateOther
+  category = failedPrecondition
   message = "The contract is not paused"
   meta = TextMap.empty

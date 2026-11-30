@@ -41,7 +41,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 - Added Scoped Authorization Grant for authority-signed, resource-scoped
   permissions with typed policies, expiry, revocation, conditional checks,
-  usage records, and structured failures.
+  usage records, and structured failures. The public module exports the six
+  failure statuses by name.
 
 ### `openzeppelin-api-pausable-v1`
 

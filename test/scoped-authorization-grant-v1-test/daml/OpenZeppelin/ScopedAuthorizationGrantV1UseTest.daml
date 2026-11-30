@@ -203,10 +203,10 @@ test_directUseRespectsValidityWindow = script do
   (probe, disclosure) <- createProbe consumer issuer
   forA_ [Fixtures.t0, addRelTime Fixtures.t1 (microseconds (-1))] \now -> do
     setTime now
-    Fixtures.submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-not-yet-valid" [("validFrom", show Fixtures.t1)]
+    Fixtures.submitDisclosedMustFailWith (notYetValidFailure Fixtures.t1)
       actor [] do
         exerciseCmd grant AuthorizationGrant_Use
-    Fixtures.submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-not-yet-valid" [("validFrom", show Fixtures.t1)]
+    Fixtures.submitDisclosedMustFailWith (notYetValidFailure Fixtures.t1)
       actor [disclosure] do
         exerciseCmd probe UseProbe_Run with
           authorization = Authorization with actor; grantCid = grant
@@ -226,10 +226,10 @@ test_directUseRespectsValidityWindow = script do
 
   forA_ [validUntil, addRelTime validUntil (microseconds 1)] \now -> do
     setTime now
-    Fixtures.submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-expired" [("validUntil", show validUntil)]
+    Fixtures.submitDisclosedMustFailWith (expiredFailure validUntil)
       actor [] do
         exerciseCmd grant AuthorizationGrant_Use
-    Fixtures.submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-expired" [("validUntil", show validUntil)]
+    Fixtures.submitDisclosedMustFailWith (expiredFailure validUntil)
       actor [disclosure] do
         exerciseCmd probe UseProbe_Run with
           authorization = Authorization with actor; grantCid = grant
@@ -284,27 +284,22 @@ test_guardFailuresCannotBeCaught = script do
   let future = base with validFrom = Some Fixtures.t1
   -- Combined mismatches also pin down authority -> grantee -> scope -> time order.
   let cases =
-        [ ((base with authority = other), "openzeppelin.com/scoped-authorization-grant-authority-mismatch",
-            [("expected", partyToText issuer), ("actual", partyToText other)])
-        , ((base with grantee = other), "openzeppelin.com/scoped-authorization-grant-grantee-mismatch",
-            [("expected", partyToText actor), ("actual", partyToText other)])
-        , ((base with scope = wrongScope), "openzeppelin.com/scoped-authorization-grant-scope-mismatch", [("fields", "permission")])
-        , (future, "openzeppelin.com/scoped-authorization-grant-not-yet-valid", [("validFrom", show Fixtures.t1)])
-        , ((base with validUntil = Some Fixtures.t0), "openzeppelin.com/scoped-authorization-grant-expired",
-            [("validUntil", show Fixtures.t0)])
+        [ ((base with authority = other), authorityMismatchFailure issuer other)
+        , ((base with grantee = other), granteeMismatchFailure actor other)
+        , ((base with scope = wrongScope), scopeMismatchFailure ["permission"])
+        , (future, notYetValidFailure Fixtures.t1)
+        , ((base with validUntil = Some Fixtures.t0), expiredFailure Fixtures.t0)
         , ((future with authority = other; grantee = other; scope = wrongScope),
-            "openzeppelin.com/scoped-authorization-grant-authority-mismatch",
-            [("expected", partyToText issuer), ("actual", partyToText other)])
-        , ((future with grantee = other; scope = wrongScope), "openzeppelin.com/scoped-authorization-grant-grantee-mismatch",
-            [("expected", partyToText actor), ("actual", partyToText other)])
-        , ((future with scope = wrongScope), "openzeppelin.com/scoped-authorization-grant-scope-mismatch", [("fields", "permission")])
+            authorityMismatchFailure issuer other)
+        , ((future with grantee = other; scope = wrongScope), granteeMismatchFailure actor other)
+        , ((future with scope = wrongScope), scopeMismatchFailure ["permission"])
         ]
-  forA_ cases \(payload, errorId, metadata) -> do
+  forA_ cases \(payload, expected) -> do
     grant <- submit payload.authority do createCmd payload
     -- The consumer signatory authorizes fetch even when the actor is not the grantee.
     (probe, probeDisclosure) <- createProbe payload.authority issuer
     grantDisclosure <- Fixtures.discloseTo @AuthorizationGrant payload.authority grant
-    Fixtures.submitDisclosedMustFailWith errorId metadata actor [probeDisclosure, grantDisclosure] do
+    Fixtures.submitDisclosedMustFailWith expected actor [probeDisclosure, grantDisclosure] do
       exerciseCmd probe UseProbe_TryRun with
         authorization = Authorization with actor; grantCid = grant
     assertGrantActive payload.authority grant
@@ -379,14 +374,14 @@ oneMicrosecondWindowFrom start = do
         authority = issuer; grantee = actor; scope = Fixtures.treasuryScope 1
         validFrom = Some lower; validUntil = Some upper
   grant <- submit issuer do createCmd payload
-  Fixtures.submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-not-yet-valid" [("validFrom", show lower)] actor [] do
+  Fixtures.submitDisclosedMustFailWith (notYetValidFailure lower) actor [] do
     exerciseCmd grant AuthorizationGrant_Use
   setTime lower
   submit actor do exerciseCmd grant AuthorizationGrant_Use
   setTime upper
-  Fixtures.submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-expired" [("validUntil", show upper)] actor [] do
+  Fixtures.submitDisclosedMustFailWith (expiredFailure upper) actor [] do
     exerciseCmd grant AuthorizationGrant_Use
   -- Creation validates the shape of a window, not whether it has already elapsed.
   expired <- submit issuer do createCmd payload
-  Fixtures.submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-expired" [("validUntil", show upper)] actor [] do
+  Fixtures.submitDisclosedMustFailWith (expiredFailure upper) actor [] do
     exerciseCmd expired AuthorizationGrant_Use

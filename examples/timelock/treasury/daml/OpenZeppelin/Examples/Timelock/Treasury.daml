@@ -35,7 +35,7 @@
 -- refuses blocks it.
 module OpenZeppelin.Examples.Timelock.Treasury where
 
-import DA.Fail (FailureCategory (..), FailureStatus (..), failWithStatus)
+import DA.Fail (failWithStatus, FailureStatus(..), invalidArgument)
 import DA.List (sort)
 import qualified DA.TextMap as TextMap
 
@@ -255,6 +255,6 @@ template ConfigChange
 unknownOperationFailure : FailureStatus
 unknownOperationFailure = FailureStatus with
   errorId = "myapp.example/treasury-unknown-operation"
-  category = InvalidIndependentOfSystemState
+  category = invalidArgument
   message = "Unknown operation template"
   meta = TextMap.empty
