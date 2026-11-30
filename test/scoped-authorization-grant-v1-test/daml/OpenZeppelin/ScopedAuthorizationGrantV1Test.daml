@@ -2,9 +2,10 @@ module OpenZeppelin.ScopedAuthorizationGrantV1Test where
 
 import DA.Assert ((===))
 import DA.Date (Month(Jan), date)
-import DA.Fail (FailureStatus)
+import DA.Fail (FailureStatus, failedPrecondition, invalidArgument)
 import DA.Foldable (forA_)
 import DA.Functor (void)
+import qualified DA.TextMap as TextMap
 import DA.Time (time)
 import Daml.Script
 
@@ -356,3 +357,22 @@ test_malformedWindowFailsCreation = script do
     createCmd AuthorizationGrant with
       authority; grantee = actor; scope = treasuryScope 1
       validFrom = Some t0; validUntil = Some t0
+
+-- | Each status carries the `errorId`, category, and `meta` a client matches
+-- on.
+test_failureStatusesAreStable : Script ()
+test_failureStatusesAreStable = script do
+  a <- allocateParty "a"
+  b <- allocateParty "b"
+  let parties = [("expected", partyToText a), ("actual", partyToText b)]
+      expect status errorId category meta = do
+        status.errorId === "openzeppelin.com/scoped-authorization-grant-" <> errorId
+        status.category === category
+        status.meta === TextMap.fromList meta
+  expect (authorityMismatchFailure a b) "authority-mismatch" invalidArgument parties
+  expect (granteeMismatchFailure a b) "grantee-mismatch" invalidArgument parties
+  expect (scopeMismatchFailure ["namespace", "permission"]) "scope-mismatch" invalidArgument
+    [("fields", "namespace,permission")]
+  expect (grantRequiredFailure a b) "required" invalidArgument parties
+  expect (notYetValidFailure t0) "not-yet-valid" failedPrecondition [("validFrom", show t0)]
+  expect (expiredFailure t0) "expired" failedPrecondition [("validUntil", show t0)]
