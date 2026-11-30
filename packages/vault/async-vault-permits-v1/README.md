@@ -114,6 +114,17 @@ namespace identifies the key the party was created under.
 - The gate is asked about deposit requests only. A party whose permit is
   withdrawn keeps the requests it already opened and can still ask to redeem
   its shares.
+- The validator signs every permit it makes, and the gate reads the permit
+  at each deposit request that shows it. The validator's participant
+  therefore confirms every such request, and learns that the permit was
+  used: it is shown the permit being read, and neither the amount nor the
+  rest of the request. While that participant does not confirm, the parties
+  it enabled open no deposit request, and the request is rejected without
+  one of this package's failure ids. Requests already open, batches, and
+  redemption requests do not depend on it.
+- A permit and an appointment are for a vault id of the admin. Two vaults of
+  one admin under the same id share them, whatever else differs between the
+  two. An admin gives each of its vaults its own id.
 - This package depends on `openzeppelin-scoped-authorization-grant-v1`, an
   implementation package. A consumer vets both.
 

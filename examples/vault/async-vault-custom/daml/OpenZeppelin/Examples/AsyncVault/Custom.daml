@@ -197,8 +197,8 @@ checkPriceStep last maxStep price = do
 template PoolDepositRequest with
     state : DepositRequestState
   where
-    signatory state.admin, requesterParties state.terms.requester
-    observer state.operator
+    signatory state.config.admin, requesterParties state.terms.requester
+    observer state.config.operator
     ensure isValidDepositRequestState state
 
     choice PoolDepositRequest_Cancel : ()
@@ -213,13 +213,13 @@ template PoolDepositRequest with
       -- at once.
       with
         args : RequestArgs
-      controller state.operator
+      controller state.config.operator
       do rejectDepositImpl state args
 
     choice PoolDepositRequest_Expire : ()
       -- ^ Drop the request from its deadline on. The lender withdraws the
       -- allocations on their registries.
-      controller state.operator
+      controller state.config.operator
       do expireRequestImpl state.terms.deadline
 
     choice PoolDepositRequest_Fill : ()
@@ -227,7 +227,7 @@ template PoolDepositRequest with
       -- exercises it for every request it settles.
       with
         fill : Fill
-      controller state.admin, state.operator
+      controller state.config.admin, state.config.operator
       do pure ()
 
 -- | A pending redemption request. Its signatories, its observer, and what it
@@ -236,8 +236,8 @@ template PoolDepositRequest with
 template PoolRedeemRequest with
     state : RedeemRequestState
   where
-    signatory state.admin, requesterParties state.terms.requester
-    observer state.operator
+    signatory state.config.admin, requesterParties state.terms.requester
+    observer state.config.operator
     ensure isValidRedeemRequestState state
 
     choice PoolRedeemRequest_Cancel : ()
@@ -252,13 +252,13 @@ template PoolRedeemRequest with
       -- at once.
       with
         args : RequestArgs
-      controller state.operator
+      controller state.config.operator
       do rejectRedeemImpl state args
 
     choice PoolRedeemRequest_Expire : ()
       -- ^ Drop the request from its deadline on. The lender withdraws the
       -- allocations on their registries.
-      controller state.operator
+      controller state.config.operator
       do expireRequestImpl state.terms.deadline
 
     choice PoolRedeemRequest_Fill : ()
@@ -266,7 +266,7 @@ template PoolRedeemRequest with
       -- `PoolDepositRequest_Fill` does.
       with
         fill : Fill
-      controller state.admin, state.operator
+      controller state.config.admin, state.config.operator
       do pure ()
 
 -- Failure statuses. A choice body that fails with one reaches the Ledger API

@@ -92,8 +92,8 @@ isValidVaultConfig config =
 
 -- | The settlement every allocation made for a vault names. The admin and the
 -- operator are both executors, so neither can settle or cancel an allocation
--- alone. The `vaultId` must be unique among the vaults of the same admin and
--- operator.
+-- alone. The `vaultId` must be unique among the vaults of the same admin: it
+-- names the settlement, and it is all a deposit gate is told of the vault.
 vaultSettlement : VaultConfig -> AllocationV2.SettlementInfo
 vaultSettlement config = AllocationV2.SettlementInfo with
   executors = settlementExecutors config.admin config.operator
@@ -231,9 +231,7 @@ requestDepositImpl config registries policy createRequest terms inputHoldingCids
     (receiptSpec config.share.admin terms.requester terms.deadline)
     [] requestedAt actors args.share
   createRequest DepositRequestState with
-    admin = config.admin
-    operator = config.operator
-    vaultId = config.vaultId
+    config
     terms
     escrowCid
     receiptCid
@@ -265,9 +263,7 @@ requestRedeemImpl config registries createRequest terms inputHoldingCids request
     (receiptSpec config.underlying.admin terms.requester terms.deadline)
     [] requestedAt actors args.underlying
   createRequest RedeemRequestState with
-    admin = config.admin
-    operator = config.operator
-    vaultId = config.vaultId
+    config
     terms
     escrowCid
     receiptCid
@@ -301,12 +297,12 @@ cancelRedeemImpl state args = do
 -- settlement's executors, which releases the escrowed assets to the
 -- requester at once.
 --
--- The choice must run with the authority of the request's `admin` and
--- `operator`. It fails when either allocation is no longer active, as
--- `cancelDepositImpl` does.
+-- The choice must run with the authority of the admin and the operator the
+-- request's `config` names. It fails when either allocation is no longer
+-- active, as `cancelDepositImpl` does.
 rejectDepositImpl : DepositRequestState -> RequestArgs -> Update ()
 rejectDepositImpl state args = do
-  let actors = settlementExecutors state.admin state.operator
+  let actors = settlementExecutors state.config.admin state.config.operator
   cancel state.escrowCid actors args.underlying
   cancel state.receiptCid actors args.share
 
@@ -317,7 +313,7 @@ rejectDepositImpl state args = do
 -- fails as it does.
 rejectRedeemImpl : RedeemRequestState -> RequestArgs -> Update ()
 rejectRedeemImpl state args = do
-  let actors = settlementExecutors state.admin state.operator
+  let actors = settlementExecutors state.config.admin state.config.operator
   cancel state.escrowCid actors args.share
   cancel state.receiptCid actors args.underlying
 

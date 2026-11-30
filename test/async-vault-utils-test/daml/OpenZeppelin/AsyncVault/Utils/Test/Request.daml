@@ -43,9 +43,7 @@ testDepositRequestEscrowsTheAssets = script do
   balance config.underlying alice >>= (=== (20.0, 100.0))
 
   Some request <- queryContractId operator requestCid
-  request.state.admin === admin
-  request.state.operator === operator
-  request.state.vaultId === "vault-1"
+  request.state.config === config
   request.state.terms === terms
 
   Some escrow <- queryInterfaceContractId @AllocationV2.Allocation operator request.state.escrowCid
@@ -90,9 +88,7 @@ testRedeemRequestEscrowsTheShares = script do
   balance config.share alice >>= (=== (30.0, 50.0))
 
   Some request <- queryContractId operator requestCid
-  request.state.admin === admin
-  request.state.operator === operator
-  request.state.vaultId === "vault-1"
+  request.state.config === config
   request.state.terms === terms
 
   Some escrow <- queryInterfaceContractId @AllocationV2.Allocation operator request.state.escrowCid

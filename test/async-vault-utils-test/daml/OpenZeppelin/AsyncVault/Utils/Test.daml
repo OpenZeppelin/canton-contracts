@@ -91,6 +91,36 @@ testMulDivDownRejectsInvalidOperands = script do
   mulDivDown 1.0 1.0 0.0 === Left eInvalidPrice
   mulDivDown 1.0 1.0 (-1.0) === Left eInvalidPrice
 
+-- | `mulDivDownWithRemainder` is `mulDivDown` with whether a part of the
+-- quotient was rounded away, and `isAtMost` uses it to compare a quotient
+-- with a bound exactly, where `isAtLeast` needs the floor alone.
+testMulDivDownWithRemainder : Script ()
+testMulDivDownWithRemainder = script do
+  mulDivDownWithRemainder 6.0 1.0 3.0 === Right (2.0, False)
+  mulDivDownWithRemainder 1.0 1.0 3.0 === Right (0.3333333333, True)
+  mulDivDownWithRemainder 0.0 1.0 3.0 === Right (0.0, False)
+  mulDivDownWithRemainder ulp ulp 1.0 === Right (0.0, True)
+  mulDivDownWithRemainder maxOperand maxOperand maxOperand === Right (maxOperand, False)
+  mulDivDownWithRemainder maxOperand maxOperand ulp === Left eOutOfRange
+  mulDivDownWithRemainder 1.0 1.0 0.0 === Left eInvalidPrice
+  forA_ mulDivDownVectors $ \(x, num, den, expected) ->
+    fmap fst (mulDivDownWithRemainder x num den) === Right expected
+  -- A third is above 0.3333333333 by less than the smallest amount.
+  isAtMost 1.0 1.0 3.0 0.3333333334 === True
+  isAtMost 1.0 1.0 3.0 0.3333333333 === False
+  isAtLeast 1.0 1.0 3.0 0.3333333333 === True
+  isAtLeast 1.0 1.0 3.0 0.3333333334 === False
+  -- An exact quotient is at most itself and at least itself.
+  isAtMost 6.0 1.0 3.0 2.0 === True
+  isAtMost 6.0 1.0 3.0 1.9999999999 === False
+  isAtLeast 6.0 1.0 3.0 2.0 === True
+  -- A quotient too large for a `Decimal` is above every bound.
+  isAtMost maxOperand maxOperand ulp maxOperand === False
+  isAtLeast maxOperand maxOperand ulp maxOperand === True
+  -- A bound above `maxOperand` is a bound like any other.
+  isAtMost maxOperand 2.0 1.0 (maxOperand + maxOperand) === True
+  isAtMost maxOperand 2.0 1.0 (maxOperand + maxOperand - ulp) === False
+
 -- Conversions
 -------------------------------------------------------
 
@@ -236,7 +266,8 @@ testPriceBandComparesExactly = script do
 -- | A price far outside the band is refused as outside it, and a price
 -- inside a wide band is accepted, even when the comparison's own quotient
 -- does not fit a `Decimal`. A band whose upper end is above `maxOperand` is
--- refused.
+-- a band like any other: it admits its reference and every price up to that
+-- end, and no price above it.
 testPriceBandAtTheEdgesOfTheRange : Script ()
 testPriceBandAtTheEdgesOfTheRange = script do
   let half = 500000000000000000.0
@@ -245,9 +276,36 @@ testPriceBandAtTheEdgesOfTheRange = script do
   checkPriceWithin (priceOf 1.0 ulp) 1.0 (priceOf 1.0 maxOperand) === Right ()
   checkPriceWithin (priceOf half 1.0) 1.0 (priceOf maxOperand 1.0) === Right ()
   checkPriceWithin (priceOf half 1.0) 1.0 (priceOf maxOperand 0.5) === Left ePriceOutOfBand
-  checkPriceWithin (priceOf (half + ulp) 1.0) 1.0 (priceOf maxOperand 0.5) === Left eOutOfRange
+  -- The upper end is `maxOperand` and two of the smallest amount.
+  let above = priceOf (half + ulp) 1.0
+  checkPriceWithin above 1.0 above === Right ()
+  checkPriceWithin above 1.0 (priceOf maxOperand 1.0) === Right ()
+  checkPriceWithin above 1.0 (priceOf (half + ulp) 0.5) === Right ()
+  checkPriceWithin above 1.0 (priceOf (half + ulp + ulp) 0.5) === Left ePriceOutOfBand
+  checkPriceWithin above 1.0 (priceOf maxOperand 0.5) === Left ePriceOutOfBand
   checkPriceWithin (priceOf maxOperand 1.0) 0.0 (priceOf maxOperand 1.0) === Right ()
-  checkPriceWithin (priceOf maxOperand 1.0) ulp (priceOf maxOperand 1.0) === Left eOutOfRange
+  checkPriceWithin (priceOf maxOperand 1.0) ulp (priceOf maxOperand 1.0) === Right ()
+  checkPriceWithin (priceOf maxOperand 1.0) 1.0 (priceOf maxOperand 1.0) === Right ()
+  checkPriceWithin (priceOf maxOperand 1.0) 1.0 (priceOf maxOperand 0.5) === Right ()
+  checkPriceWithin (priceOf maxOperand 1.0) 1.0 (priceOf maxOperand 0.4999999999) === Left ePriceOutOfBand
+
+-- | A band does not depend on how its reference is written. Parity written
+-- with the largest numbers has the band parity has: it admits itself, and
+-- the same prices at the band's two ends.
+testPriceBandOfAReferenceWrittenLarge : Script ()
+testPriceBandOfAReferenceWrittenLarge = script do
+  let huge = priceOf maxOperand maxOperand
+  forA_ [parity, huge] $ \reference -> do
+    forA_
+      [ parity, huge, priceOf 1.05 1.0, priceOf 0.95 1.0, priceOf 105.0 100.0
+      , priceOf maxOperand (maxOperand - 1.0)
+      ] $ \within ->
+        checkPriceWithin reference 0.05 within === Right ()
+    forA_
+      [ priceOf 1.0500000001 1.0, priceOf 0.9499999999 1.0
+      , priceOf 100000000000.0000000001 95238095238.0952380952
+      ] $ \outside ->
+        checkPriceWithin reference 0.05 outside === Left ePriceOutOfBand
 
 -- | The band is measured from the reference, so a price cannot be walked out
 -- of it in steps that are each within the deviation.

@@ -62,7 +62,8 @@ interface DepositGate where
     with
       vaultId : Text
         -- ^ The vault the request is for, among the vaults of the gate's
-        -- admin.
+        -- admin. It is all the gate is told of the vault, so an admin gives
+        -- each of its vaults its own id.
       requester : HoldingV2.Account
         -- ^ The account that asks to deposit.
       assets : Decimal

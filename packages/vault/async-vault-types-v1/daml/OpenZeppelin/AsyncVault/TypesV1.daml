@@ -127,12 +127,9 @@ data RedeemTerms = RedeemTerms with
 -- its own fields, or stores the fields separately and builds the record per
 -- call.
 data DepositRequestState = DepositRequestState with
-    admin : Party
-      -- ^ The admin of the vault the request is for.
-    operator : Party
-      -- ^ The operator of the vault the request is for.
-    vaultId : Text
-      -- ^ The vault the request is for.
+    config : VaultConfig
+      -- ^ The vault the request was opened for, as it was configured then:
+      -- its admin, operator, and id, the two instruments, and the custodian.
     terms : DepositTerms
       -- ^ What the requester asked for.
     escrowCid : ContractId AllocationV2.Allocation
@@ -149,12 +146,9 @@ data DepositRequestState = DepositRequestState with
 -- plus its own fields, or stores the fields separately and builds the record
 -- per call.
 data RedeemRequestState = RedeemRequestState with
-    admin : Party
-      -- ^ The admin of the vault the request is for.
-    operator : Party
-      -- ^ The operator of the vault the request is for.
-    vaultId : Text
-      -- ^ The vault the request is for.
+    config : VaultConfig
+      -- ^ The vault the request was opened for, as it was configured then:
+      -- its admin, operator, and id, the two instruments, and the custodian.
     terms : RedeemTerms
       -- ^ What the requester asked for.
     escrowCid : ContractId AllocationV2.Allocation

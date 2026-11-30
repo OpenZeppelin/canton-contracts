@@ -27,8 +27,9 @@ price per batch.
 - `DepositTerms` and `RedeemTerms`: what a requester asks for: the account,
   a label, the amount, an optional minimum, and a deadline.
 - `DepositRequestState` and `RedeemRequestState`: the payload of a pending
-  request, which is its terms, the vault it is for, and the two allocations
-  that escrow the funds and authorize the receipt of the proceeds.
+  request, which is its terms, the `VaultConfig` of the vault it was opened
+  for, and the two allocations that escrow the funds and authorize the
+  receipt of the proceeds.
 - `RequestArgs`: the extra arguments a request passes along, one set for each
   registry and one for the vault's policy.
 - `Fill` and `SettledBatch`: what each request received when its batch

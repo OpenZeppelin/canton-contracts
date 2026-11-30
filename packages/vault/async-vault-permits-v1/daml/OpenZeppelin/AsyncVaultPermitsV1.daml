@@ -119,6 +119,11 @@ template DepositPermitRules with
 -- admin's authority alone, can read the permit. The admin therefore sees
 -- every party a validator enables.
 --
+-- The gate reads the permit at every deposit request that shows it, and the
+-- validator is a signatory. The validator's participant therefore confirms
+-- each of those requests and learns that the permit was used. It is shown
+-- the permit being read, and neither the amount nor the rest of the request.
+--
 -- A permit is tied to the grant it was made under. It admits nobody once
 -- that grant is revoked, renounced, or expired, so withdrawing a validator's
 -- appointment withdraws every party it enabled.

@@ -94,6 +94,9 @@ types. It calls registries through the Token Standard V2 interface DARs under
   clause.
 - `mulDivDown`: `x * num / den` rounded down to the tenth decimal place, with
   no rounding of the product before the division.
+  `mulDivDownWithRemainder` also tells whether anything was rounded away.
+- `isAtLeast` and `isAtMost`: whether `x * num / den` is at least, or at
+  most, a bound, compared exactly, for a price rule of the caller's own.
 - `eNegativeAmount`, `eInvalidPrice`, `ePriceOutOfBand`, `eOutOfRange`,
   `eTotalsOutOfRange`, `eInsufficientReserves`, and `eExceedsTotals`: the
   failure statuses.
@@ -180,8 +183,11 @@ policy's `maxBatchSize`, in one transaction:
   not. The caller stores them as the pool for the next batch.
 
 A batch is refused when it is empty or above `maxBatchSize`, holds a request
-made for another vault, holds two requests of one requester under the same
-label, or holds a request whose deadline has passed. A request cannot be
+opened for another vault or under another configuration of this one, holds
+two requests of one requester under the same label, or holds a request whose
+deadline has passed. A request records the whole `VaultConfig` it was opened
+under, so a deposit is filled with the share instrument of that
+configuration and with no other. A request cannot be
 filled when it converts to nothing at the batch's price or to less than its
 requester's minimum. A batch is also refused when the recorded reserves and
 its own deposits do not cover its redemptions.

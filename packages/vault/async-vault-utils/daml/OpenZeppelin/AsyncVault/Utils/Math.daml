@@ -68,24 +68,26 @@ convertToAssets price shares = do
 -- and one price written with other numbers is.
 --
 -- Fails with `eInvalidPrice` when a price is not valid or `maxDeviation` is
--- not within zero and one, with `eOutOfRange` when the band's upper end is
--- above `maxOperand`, and with `ePriceOutOfBand` when the price is outside
--- the band.
+-- not within zero and one, and with `ePriceOutOfBand` when the price is
+-- outside the band.
 checkPriceWithin : SharePrice -> Decimal -> SharePrice -> Either FailureStatus ()
 checkPriceWithin reference maxDeviation price = do
   checkSharePrice reference
   checkSharePrice price
   unless (maxDeviation >= 0.0 && maxDeviation <= 1.0) (Left eInvalidPrice)
   allowed <- mulDivDown reference.priceAssets maxDeviation 1.0
+  -- The upper end is at most twice `maxOperand`. It is only compared with,
+  -- never an operand, so a reference written with large numbers has the band
+  -- the same reference has when written with small ones.
   let lowest = reference.priceAssets - allowed
       highest = reference.priceAssets + allowed
-  when (highest > maxOperand) (Left eOutOfRange)
   -- The price is at least `lowest / reference.priceShares`, and at most
-  -- `highest / reference.priceShares`. Each side is cross-multiplied, so
-  -- neither price is rounded before the comparison.
+  -- `highest / reference.priceShares`. It is brought to
+  -- `reference.priceShares` shares and compared with each end, so neither
+  -- price is rounded before the comparison.
   unless
     (isAtLeast price.priceAssets reference.priceShares price.priceShares lowest
-      && isAtLeast highest price.priceShares reference.priceShares price.priceAssets)
+      && isAtMost price.priceAssets reference.priceShares price.priceShares highest)
     (Left ePriceOutOfBand)
 
 -- | True when `x * num / den` is at least `bound`, compared exactly. The
@@ -99,6 +101,20 @@ isAtLeast x num den bound = case mulDivDown x num den of
   -- With the operands in range, `mulDivDown` fails only when the quotient is
   -- too large for a `Decimal`, and so above any bound.
   Left _ -> True
+
+-- | True when `x * num / den` is at most `bound`, compared exactly. The
+-- operands are within zero and `maxOperand`, and `den` is positive. `bound`
+-- is any `Decimal`.
+--
+-- `bound` has ten decimal places, so the quotient is at most `bound` exactly
+-- when its floor to ten decimal places is below `bound`, or is `bound` with
+-- nothing rounded away.
+isAtMost : Decimal -> Decimal -> Decimal -> Decimal -> Bool
+isAtMost x num den bound = case mulDivDownWithRemainder x num den of
+  Right (quotient, hasRemainder) -> quotient < bound || (quotient == bound && not hasRemainder)
+  -- With the operands in range, the division fails only when the quotient is
+  -- too large for a `Decimal`, and so above any bound.
+  Left _ -> False
 
 -- State
 -------------------------------------------------------
@@ -179,7 +195,13 @@ requireAmounts assets shares
 -- `eInvalidPrice` when `den` is not positive, and with `eOutOfRange` when an
 -- operand is above `maxOperand` or the result does not fit a `Decimal`.
 mulDivDown : Decimal -> Decimal -> Decimal -> Either FailureStatus Decimal
-mulDivDown x num den
+mulDivDown x num den = fst <$> mulDivDownWithRemainder x num den
+
+-- | `mulDivDown`, with whether the division left a remainder: `True` when a
+-- part of the quotient was rounded away, and `False` when the result is
+-- `x * num / den` exactly. It fails as `mulDivDown` does.
+mulDivDownWithRemainder : Decimal -> Decimal -> Decimal -> Either FailureStatus (Decimal, Bool)
+mulDivDownWithRemainder x num den
   | x < 0.0 || num < 0.0 = Left eNegativeAmount
   | den <= 0.0 = Left eInvalidPrice
   | x > maxOperand || num > maxOperand || den > maxOperand = Left eOutOfRange
@@ -204,7 +226,7 @@ mulDivDown x num den
                 if shifted > Internal.wideMax - digit
                   then Left eOutOfRange
                   else Right (shifted + digit, remainder')
-      in fmap (\(quotient, _) -> N.shift quotient)
+      in fmap (\(quotient, remainder) -> (N.shift quotient, remainder > 0.0))
            (foldl step (Right (0.0, 0.0)) (Internal.wideLimbs b))
 
 -- Failure statuses. A choice body that fails with one reaches the Ledger API

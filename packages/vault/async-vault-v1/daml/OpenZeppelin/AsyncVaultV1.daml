@@ -53,8 +53,11 @@ import OpenZeppelin.AsyncVault.Utils.Settlement
 -- requests.
 --
 -- The contract has no choice that changes it. The admin replaces it by
--- archiving it and creating another, and requests already open are
--- unaffected: they name the vault by its admin, operator, and id.
+-- archiving it and creating another. A request records the `config` it was
+-- opened under and settles on a ledger with that `config` only, so requests
+-- already open are unaffected when the new contract has the same `config`,
+-- and settle nowhere when it has another: their requesters cancel them and
+-- open them again.
 template Vault with
     config : VaultConfig
     registries : VaultRegistries
@@ -313,11 +316,15 @@ ledgerSignatories config =
 --
 -- The requester sees its own request and what it was filled with, and
 -- nothing of the other requests of its batch.
+--
+-- The request records the vault's whole `config`. A ledger settles it only
+-- under that `config`, which is what holds the fill to the share instrument
+-- the request was opened for: the receipt allocation names no instrument.
 template DepositRequest with
     state : DepositRequestState
   where
-    signatory state.admin, requesterParties state.terms.requester
-    observer state.operator
+    signatory state.config.admin, requesterParties state.terms.requester
+    observer state.config.operator
     ensure isValidDepositRequestState state
 
     choice DepositRequest_Cancel : ()
@@ -333,14 +340,14 @@ template DepositRequest with
       -- requester at once. Fails as `rejectDepositImpl` does.
       with
         args : RequestArgs
-      controller state.operator
+      controller state.config.operator
       do rejectDepositImpl state args
 
     choice DepositRequest_Expire : ()
       -- ^ Drop the request from its deadline on. It releases nothing: the
       -- requester withdraws the allocations on their registries. Fails with
       -- `eDeadlineNotPassed` before the deadline.
-      controller state.operator
+      controller state.config.operator
       do expireRequestImpl state.terms.deadline
 
     choice DepositRequest_Fill : ()
@@ -351,7 +358,7 @@ template DepositRequest with
       -- withdraw.
       with
         fill : Fill
-      controller state.admin, state.operator
+      controller state.config.admin, state.config.operator
       do pure ()
 
 -- | A pending redemption request. Its signatories, its observer, and what it
@@ -360,8 +367,8 @@ template DepositRequest with
 template RedeemRequest with
     state : RedeemRequestState
   where
-    signatory state.admin, requesterParties state.terms.requester
-    observer state.operator
+    signatory state.config.admin, requesterParties state.terms.requester
+    observer state.config.operator
     ensure isValidRedeemRequestState state
 
     choice RedeemRequest_Cancel : ()
@@ -377,14 +384,14 @@ template RedeemRequest with
       -- requester at once. Fails as `rejectRedeemImpl` does.
       with
         args : RequestArgs
-      controller state.operator
+      controller state.config.operator
       do rejectRedeemImpl state args
 
     choice RedeemRequest_Expire : ()
       -- ^ Drop the request from its deadline on. It releases nothing: the
       -- requester withdraws the allocations on their registries. Fails with
       -- `eDeadlineNotPassed` before the deadline.
-      controller state.operator
+      controller state.config.operator
       do expireRequestImpl state.terms.deadline
 
     choice RedeemRequest_Fill : ()
@@ -392,5 +399,5 @@ template RedeemRequest with
       -- does.
       with
         fill : Fill
-      controller state.admin, state.operator
+      controller state.config.admin, state.config.operator
       do pure ()

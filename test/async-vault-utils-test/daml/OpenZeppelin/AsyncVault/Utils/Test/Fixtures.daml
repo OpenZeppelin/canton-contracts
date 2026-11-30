@@ -261,8 +261,8 @@ template TestVault with
 template TestDepositRequest with
     state : DepositRequestState
   where
-    signatory state.admin, requesterParties state.terms.requester
-    observer state.operator
+    signatory state.config.admin, requesterParties state.terms.requester
+    observer state.config.operator
     ensure isValidDepositRequestState state
 
     choice TestDepositRequest_Cancel : ()
@@ -274,11 +274,11 @@ template TestDepositRequest with
     choice TestDepositRequest_Reject : ()
       with
         args : RequestArgs
-      controller state.operator
+      controller state.config.operator
       do rejectDepositImpl state args
 
     choice TestDepositRequest_Expire : ()
-      controller state.operator
+      controller state.config.operator
       do expireRequestImpl state.terms.deadline
 
     -- Consumes the request when its batch settles. The fill is an argument,
@@ -286,14 +286,14 @@ template TestDepositRequest with
     choice TestDepositRequest_Fill : ()
       with
         fill : Fill
-      controller state.admin, state.operator
+      controller state.config.admin, state.config.operator
       do pure ()
 
 template TestRedeemRequest with
     state : RedeemRequestState
   where
-    signatory state.admin, requesterParties state.terms.requester
-    observer state.operator
+    signatory state.config.admin, requesterParties state.terms.requester
+    observer state.config.operator
     ensure isValidRedeemRequestState state
 
     choice TestRedeemRequest_Cancel : ()
@@ -305,17 +305,17 @@ template TestRedeemRequest with
     choice TestRedeemRequest_Reject : ()
       with
         args : RequestArgs
-      controller state.operator
+      controller state.config.operator
       do rejectRedeemImpl state args
 
     choice TestRedeemRequest_Expire : ()
-      controller state.operator
+      controller state.config.operator
       do expireRequestImpl state.terms.deadline
 
     choice TestRedeemRequest_Fill : ()
       with
         fill : Fill
-      controller state.admin, state.operator
+      controller state.config.admin, state.config.operator
       do pure ()
 
 -- | Stands in for a vault's state contract, rewritten by the operator once

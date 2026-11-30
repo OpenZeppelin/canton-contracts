@@ -54,6 +54,12 @@ of the example's own.
 | `validator` | Appointed by the admin to enable depositors. |
 | `alice`, `bob` | Investors the validator enables. |
 
+The custodian account is the admin's own basic account, which keeps the
+example to one signatory. Every unlocked holding of the underlying in that
+account is the pool, so the admin holds no other funds of the underlying
+there. A deployment gives the vault an account that holds nothing else, or
+has the ledger track the pool, as `demoTrackedPool` does.
+
 Every submission has one submitter. What a submitter does not see as a
 stakeholder it receives by explicit disclosure, and the scripts build each
 disclosure by querying as a signatory:

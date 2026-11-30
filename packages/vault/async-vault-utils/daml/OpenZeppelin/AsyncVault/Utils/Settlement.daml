@@ -104,21 +104,26 @@ priceBatch state price deposits redeems = do
     redeemFills
 
 -- | The first reason a batch is refused before it is priced, if any: it is
--- empty or holds more requests than `maxBatchSize`, a request is for another
--- vault, or two requests have the same transfer-leg ids, as two requests of
--- one requester under the same label do.
+-- empty or holds more requests than `maxBatchSize`, a request was opened for
+-- another vault or for this vault under another configuration, or two
+-- requests have the same transfer-leg ids, as two requests of one requester
+-- under the same label do.
+--
+-- A request carries the whole `VaultConfig` it was opened under and settles
+-- under that configuration only. A deposit's receipt names no instrument, so
+-- this is what holds its fill to the share instrument the requester asked
+-- for.
 checkBatch
   : Int -> VaultConfig -> [DepositRequestState] -> [RedeemRequestState]
   -> Either FailureStatus ()
 checkBatch maxBatchSize config deposits redeems
   | null vaults = Left eEmptyBatch
   | length vaults > maxBatchSize = Left eBatchTooLarge
-  | any (/= (config.admin, config.operator, config.vaultId)) vaults = Left eForeignRequest
+  | any (/= config) vaults = Left eForeignRequest
   | length (dedupSort legIds) /= length legIds = Left eDuplicateRequest
   | otherwise = Right ()
   where
-    vaults = map (\r -> (r.admin, r.operator, r.vaultId)) deposits
-      <> map (\r -> (r.admin, r.operator, r.vaultId)) redeems
+    vaults = map (.config) deposits <> map (.config) redeems
     -- A request's two leg ids differ only in the leg's name, so one of them
     -- stands for both.
     legIds = map (\r -> requestLegId r.terms.requester r.terms.label underlyingLeg) deposits
@@ -295,11 +300,12 @@ eBatchTooLarge : FailureStatus
 eBatchTooLarge = Internal.vaultFailure "batch-too-large" InvalidIndependentOfSystemState
   "AsyncVault: the batch holds more requests than the vault allows"
 
--- | Raised when a batch holds a request made for another vault.
+-- | Raised when a batch holds a request opened for another vault, or for
+-- this vault under another configuration.
 -- `errorId`: `openzeppelin.com/async-vault-foreign-request`.
 eForeignRequest : FailureStatus
 eForeignRequest = Internal.vaultFailure "foreign-request" InvalidIndependentOfSystemState
-  "AsyncVault: the batch holds a request made for another vault"
+  "AsyncVault: the batch holds a request opened for another vault or configuration"
 
 -- | Raised when a batch holds two requests with the same transfer-leg ids,
 -- as two requests of one requester under the same label have.

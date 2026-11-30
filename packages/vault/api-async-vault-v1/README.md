@@ -71,6 +71,9 @@ in the view, and name the contract as the vault's gate.
 - A gate can fetch a contract only when the admin or one of the gate's
   signatories is a stakeholder of it. Evidence a requester presents must be
   signed by, or visible to, one of them.
+- A gate is told a vault's id and nothing else of the vault. It tells the
+  vaults of its admin apart by that id alone, so an admin gives each of its
+  vaults its own id.
 - A vault calls a gate through the choice and never through the method. A
   method called directly runs with the authority of the choice that calls
   it, which in a vault's request choice includes the requester's.

@@ -556,8 +556,9 @@ testAdminArchivesTheRules = script do
   submitMustFail operator do archiveCmd vault
   submitMustFail alice do archiveCmd vault
   submit admin do archiveCmd vault
+  -- The request that opened before, shown the same contracts.
   rest <- unlockedHoldings config.underlying alice
-  submitMustFail (actAs alice <> discloseMany registryDisclosures)
+  submitMustFailInactive $ trySubmit (actAs alice <> discloseMany disclosures)
     (requestDepositCmd vault (depositTerms alice "d2" 50.0) rest)
   result <- settleBatch f ledger parity [open] []
   result.batch.state === VaultState with

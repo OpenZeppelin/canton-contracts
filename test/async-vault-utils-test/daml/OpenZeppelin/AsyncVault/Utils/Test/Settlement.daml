@@ -648,16 +648,12 @@ testCheckBatch : Script ()
 testCheckBatch = script do
   Fixture{..} <- setup
   let deposit requester label = DepositRequestState with
-        admin
-        operator
-        vaultId = "vault-1"
+        config
         terms = depositTerms requester label 1.0
         escrowCid = coerceContractId vault
         receiptCid = coerceContractId vault
       redeem requester label = RedeemRequestState with
-        admin
-        operator
-        vaultId = "vault-1"
+        config
         terms = redeemTerms requester label 1.0
         escrowCid = coerceContractId vault
         receiptCid = coerceContractId vault
@@ -679,14 +675,26 @@ testCheckBatch = script do
   checkBatch 3 config [depositIn "x/y" "z", depositIn "x" "y/z"] [] === Left eDuplicateRequest
   checkBatch 3 config [depositIn "x/y" "z"] [redeemIn "x" "y/z"] === Left eDuplicateRequest
   checkBatch 3 config [depositIn "x/y" "z", depositIn "x" "y"] [] === Right ()
-  forA_
-    [ (one with admin = bob)
-    , (one with operator = bob)
-    , (one with vaultId = "vault-2")
-    ] $ \foreign -> do
-      checkBatch 3 config [foreign] [] === Left eForeignRequest
-      checkBatch 3 config [one, foreign] [] === Left eForeignRequest
-  checkBatch 3 config [] [(redeem alice "b") with vaultId = "vault-2"] === Left eForeignRequest
+  -- A request settles only under the configuration it was opened under:
+  -- the same admin, operator, and id, the same two instruments, and the same
+  -- custodian.
+  let otherShare = config.share with id = "OTHER"
+      otherUnderlying = config.underlying with id = "OTHER"
+      foreignConfigs =
+        [ config with admin = bob
+        , config with operator = bob
+        , config with vaultId = "vault-2"
+        , config with share = otherShare
+        , config with share = config.share with admin = bob
+        , config with underlying = otherUnderlying
+        , config with custodian = basicAccount bob
+        ]
+  forA_ foreignConfigs $ \other -> do
+    let foreign = one with config = other
+    checkBatch 3 config [foreign] [] === Left eForeignRequest
+    checkBatch 3 config [one, foreign] [] === Left eForeignRequest
+    checkBatch 3 config [] [(redeem alice "b") with config = other] === Left eForeignRequest
+    checkBatch 3 config [one] [(redeem alice "b") with config = other] === Left eForeignRequest
 
 -- | The legs a batch adds to a request's own.
 testSettlementLegs : Script ()
@@ -718,7 +726,8 @@ testSettlementFailureStatuses = script do
   eBatchTooLarge === status "openzeppelin.com/async-vault-batch-too-large"
     InvalidIndependentOfSystemState "AsyncVault: the batch holds more requests than the vault allows"
   eForeignRequest === status "openzeppelin.com/async-vault-foreign-request"
-    InvalidIndependentOfSystemState "AsyncVault: the batch holds a request made for another vault"
+    InvalidIndependentOfSystemState
+    "AsyncVault: the batch holds a request opened for another vault or configuration"
   eDuplicateRequest === status "openzeppelin.com/async-vault-duplicate-request"
     InvalidIndependentOfSystemState
     "AsyncVault: the batch holds two requests with the same transfer-leg ids"

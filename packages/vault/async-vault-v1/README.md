@@ -158,9 +158,21 @@ Visibility:
   As the two executors of the settlement they can also settle an escrow to
   the custodian without issuing shares, as the
   [utils `README.md`](../async-vault-utils/README.md) describes.
-- A ledger settles only requests that name its vault's admin, operator, and
-  id. A request carries the admin's signature, so one that passes was opened
-  through a `Vault` of that admin or created by the admin directly.
+- A request records the whole configuration of the vault it was opened for:
+  the admin, the operator, the id, both instruments, and the custodian. A
+  ledger settles only requests that record its own configuration, so a
+  deposit is filled with the share instrument it was opened for and with no
+  other. A request carries the admin's signature, so one that passes was
+  opened through a `Vault` of that admin or created by the admin directly.
+- Nothing on the ledger keeps an admin from using one vault id for two
+  vaults. A deposit gate is told a vault's id and nothing else of the vault,
+  so two vaults of one admin under one id share a gate's decisions. An admin
+  gives each of its vaults its own id.
+- Nothing tells the pool apart from other funds in the custodian's account.
+  Any unlocked holding of the underlying there can be recorded as reserves
+  and spent by a batch, so a vault is given an account that holds nothing
+  else. A ledger that tracks its pool is funded from the holdings it names
+  and from no other.
 - The recorded reserves are a lower bound of what the custodian held when
   they were last recorded, and follow only batches since. The
   [utils `README.md`](../async-vault-utils/README.md) states what counts as a
@@ -178,8 +190,11 @@ Visibility:
   assets. A price is correct as far as the operator who supplies it and the
   band that admits it make it so.
 - The rules cannot be changed in place, the gate included. The admin
-  archives the `Vault` and creates another; requests already open are
-  unaffected, because they name the vault by its admin, operator, and id.
+  archives the `Vault` and creates another. Requests already open are
+  unaffected when the new `Vault` has the same configuration, as it does
+  when only the gate changes. A request opened under another configuration
+  settles on no ledger of the new one: its requester cancels it and opens it
+  again.
 - A request that its requester cancels, or the operator rejects, while a
   batch that names it is on its way fails that batch.
 - Nothing bounds how many requests a party has open, how often it opens

@@ -69,9 +69,7 @@ testRecordsRoundTripThroughAPayload = do
         depositFills = [Fill with requester = account; label = "d1"; assets = 44.0; shares = 40.0240963855]
         redeemFills = []
       deposit = DepositRequestState with
-        admin
-        operator
-        vaultId = "vault-1"
+        config
         terms = DepositTerms with
           requester = account
           label = "d1"
@@ -81,9 +79,7 @@ testRecordsRoundTripThroughAPayload = do
         escrowCid = coerceContractId escrow
         receiptCid = coerceContractId receipt
       redeem = RedeemRequestState with
-        admin
-        operator
-        vaultId = "vault-1"
+        config
         terms = RedeemTerms with
           requester = account
           label = "r1"

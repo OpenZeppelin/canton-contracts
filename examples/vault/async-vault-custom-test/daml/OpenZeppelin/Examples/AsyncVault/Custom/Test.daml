@@ -24,7 +24,7 @@ import OpenZeppelin.Token.Cip112.V1.Holding (TokenHolding)
 import OpenZeppelin.Token.Cip112.V1.Registry (TokenRules(..), TokenRules_OfferMint(..))
 
 import OpenZeppelin.AsyncVault.TypesV1
-import OpenZeppelin.AsyncVault.Utils.Math (ePriceOutOfBand)
+import OpenZeppelin.AsyncVault.Utils.Math (ePriceOutOfBand, maxOperand)
 import OpenZeppelin.AsyncVault.Utils.Request (eDeadlineNotPassed)
 
 import OpenZeppelin.Examples.AsyncVault.Custom
@@ -72,6 +72,25 @@ testPriceNeverFallsAndRisesByAStep = do
   third.redeemFills === [fillOf alice "redeem-1" 11.0 10.0]
   holds config.underlying alice (11.0, 0.0)
   holds config.share alice (90.0, 0.0)
+
+-- | The operator writes a price with the numbers it likes. After a batch at
+-- the last price written with the largest numbers, the pool's price rule is
+-- what it was: the next batch settles within a step of that price and not
+-- beyond it.
+testPriceWrittenLargeKeepsTheStep : Script ()
+testPriceWrittenLargeKeepsTheStep = do
+  app@App{..} <- setup
+  mint app alice 100.0
+  mint app bob 105.0
+  firstCid <- requestDeposit app alice (depositOf alice "deposit-1" 100.0)
+  (ledger1, first) <- settle app openingLedgerCid (priceOf maxOperand maxOperand) [firstCid] []
+  first.depositFills === [fillOf alice "deposit-1" 100.0 100.0]
+
+  secondCid <- requestDeposit app bob (depositOf bob "deposit-1" 105.0)
+  mustFailWith ePriceFell (trySettle app ledger1 (priceOf 99.0 100.0) [secondCid] [])
+  mustFailWith ePriceOutOfBand (trySettle app ledger1 (priceOf 106.0 100.0) [secondCid] [])
+  (_, second) <- settle app ledger1 (priceOf 105.0 100.0) [secondCid] []
+  second.depositFills === [fillOf bob "deposit-1" 105.0 100.0]
 
 -- | A batch pays its redemptions at most the pool's limit. The redemptions
 -- that do not fit wait for a later batch, and the admin moves the limit.

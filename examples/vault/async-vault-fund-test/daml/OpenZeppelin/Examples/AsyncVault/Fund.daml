@@ -307,6 +307,9 @@ launch prefix = do
         vaultId = "fund-1"
         underlying = HoldingV2.InstrumentId with admin = issuer; id = "USDX"
         share = HoldingV2.InstrumentId with admin; id = "FUND"
+        -- The pool is kept in the admin's own account, so the ledger has
+        -- one signatory. Every unlocked holding of the underlying there is
+        -- the pool: a deployment uses an account that holds nothing else.
         custodian = basicAccount admin
       registries = VaultRegistries with
         underlyingAllocationFactory = toInterfaceContractId underlyingRules

@@ -9,6 +9,7 @@ import DA.Date (date, Month(Jan))
 import DA.Fail (FailureCategory (..), FailureStatus (..), failWithStatus)
 import DA.Optional (fromOptional, isNone, isSome)
 import DA.Stack (HasCallStack)
+import DA.Text qualified as T
 import DA.TextMap qualified as TextMap
 import DA.Time (days, hours, milliseconds, time)
 import Daml.Script
@@ -382,6 +383,17 @@ submitMustFailAuthorization
 submitMustFailAuthorization action = action >>= \case
   Left (AuthorizationError _) -> pure ()
   other -> fail ("expected an authorization failure, got " <> show other)
+
+-- | Run a submission and require the ledger to reject it because a contract
+-- it uses is not active any more. The in-memory ledger reports the contract
+-- as not found. A Canton participant reports it when the transaction is
+-- confirmed, under an error id of its own.
+submitMustFailInactive
+  : (HasCallStack, Show a) => Script (Either SubmitError a) -> Script ()
+submitMustFailInactive action = action >>= \case
+  Left (ContractNotFound {}) -> pure ()
+  Left (UnknownError message) | "INACTIVE_CONTRACTS" `T.isInfixOf` message -> pure ()
+  other -> fail ("expected a contract to be reported as not active, got " <> show other)
 
 -- Ledger
 -------------------------------------------------------
