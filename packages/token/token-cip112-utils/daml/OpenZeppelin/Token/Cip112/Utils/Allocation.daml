@@ -377,10 +377,9 @@ settleAllocation ops context createSuccessor self s extraTransferLegSides nextIt
 
   lockedAndPayouts <- forA (TextMap.toList (textMapMergeWithDefault (0.0, 0.0) totalAmounts reserveAmounts)) $
     \(instrumentId, (total, reserve)) -> do
-      unless (total >= 0.0) $
-        failWithStatus (insufficientFundsFailure instrumentId (negate total))
-      unless (total >= reserve) $
-        failWithStatus (insufficientFundsFailure instrumentId (reserve - total))
+      let required = max 0.0 reserve
+      unless (total >= required) $
+        failWithStatus (insufficientFundsFailure instrumentId (required - total))
       let sources = sourcesFor instrumentId lockedSources
       newLockedCids <-
         if reserve > 0.0

@@ -447,6 +447,25 @@ testSettleRefusesNegativeTotal = do
   mustFailWithStatus (insufficientFundsFailure "TOK" 3.0) (actAs [admin, app])
     (settleCmd aliceAlloc [admin, app] [extra])
 
+-- | A settlement short of its requested reserve reports the amount that
+-- covers the reserve, also when the total is negative.
+testSettleRefusesTotalBelowReserve : Script ()
+testSettleRefusesTotalBelowReserve = do
+  s@Scenario{..} <- setup
+  input <- mint admin alice 5.0
+  let spec = (mkAllocationSpec admin alice []) with nextIterationFunding = Some (TextMap.fromList [("TOK", 5.0)])
+  aliceAlloc <- completedCid =<< allocateSpec s alice spec [input]
+  let settle legs reserve = exerciseCmd aliceAlloc AllocationV2.Allocation_Settle with
+        actors = [admin, app]
+        extraTransferLegSides = legs
+        nextIterationFunding = Some (TextMap.fromList [("TOK", reserve)])
+        extraArgs = emptyExtraArgs
+  -- 5 locked, no legs, 8 of reserve.
+  mustFailWithStatus (insufficientFundsFailure "TOK" 3.0) (actAs [admin, app]) (settle [] 8.0)
+  -- 5 locked less an 8 leg is -3, and 2 of reserve.
+  mustFailWithStatus (insufficientFundsFailure "TOK" 5.0) (actAs [admin, app])
+    (settle [senderSide (mkTransferLeg "it-1" alice bob 8.0)] 2.0)
+
 -- | Executor-supplied legs may not carry the reserved account metadata the
 -- allocation's own legs are refused at creation: it would reach the events
 -- and contradict the leg's actual `otherside`.
