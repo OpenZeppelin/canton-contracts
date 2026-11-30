@@ -93,9 +93,9 @@ template Treasury
       controller admin
       do
         cfg <- fetch configCid
-        assertMsg "Treasury: the config has other signatories" (sort (signatory cfg) == sort (signatory this))
-        assertMsg "Treasury: the config belongs to another treasury" (cfg.treasuryId == treasuryId)
-        assertMsg "Treasury: amount exceeds the spending limit" (amount <= cfg.limit)
+        assertMsg "The config has other signatories" (sort (signatory cfg) == sort (signatory this))
+        assertMsg "The config belongs to another treasury" (cfg.treasuryId == treasuryId)
+        assertMsg "Amount exceeds the spending limit" (amount <= cfg.limit)
         payout <- create Payout with payer = admin, recipient, amount
         t <- create this with balance = balance - amount
         pure (t, payout)
@@ -164,8 +164,8 @@ template TreasuryTimelock
         readyAt : Time
       controller proposer
       do
-        assertMsg "Treasury: the limit must be zero or greater" (newLimit >= 0.0)
-        assertMsg "Treasury: the pending list is full" (length pending < maxPending)
+        assertMsg "The limit must be zero or greater" (newLimit >= 0.0)
+        assertMsg "The pending list is full" (length pending < maxPending)
         s <- Timelock.scheduleAt config readyAt
         op <- create LimitChange with
           admin; proposer; executor; newLimit
@@ -198,7 +198,7 @@ template TreasuryTimelock
       controller proposer
       do
         Timelock.requireValidConfig newConfig
-        assertMsg "Treasury: the pending list is full" (length pending < maxPending)
+        assertMsg "The pending list is full" (length pending < maxPending)
         s <- Timelock.scheduleAt config readyAt
         op <- create ConfigChange with
           admin; proposer; executor; newConfig
@@ -256,5 +256,5 @@ unknownOperationFailure : FailureStatus
 unknownOperationFailure = FailureStatus with
   errorId = "myapp.example/treasury-unknown-operation"
   category = InvalidIndependentOfSystemState
-  message = "Treasury: unknown operation template"
+  message = "Unknown operation template"
   meta = TextMap.empty

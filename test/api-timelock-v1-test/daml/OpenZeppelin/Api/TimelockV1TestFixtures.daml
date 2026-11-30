@@ -274,5 +274,5 @@ unknownOperationFailure : FailureStatus
 unknownOperationFailure = FailureStatus with
   errorId = "example.com/treasury-unknown-operation"
   category = InvalidIndependentOfSystemState
-  message = "Treasury: unknown operation template"
+  message = "Unknown operation template"
   meta = TextMap.empty

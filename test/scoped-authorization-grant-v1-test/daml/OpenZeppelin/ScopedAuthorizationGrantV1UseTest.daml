@@ -44,7 +44,7 @@ template UseProbe
       do
         void $ requireAuthorization authorization (probeRequirement this)
         _ <- create UseProbeEffect with consumer
-        assertMsg "UseTest: deliberate business failure" False
+        assertMsg "Deliberate business failure" False
 
     nonconsuming choice UseProbe_TryRun : ()
       with authorization : Authorization

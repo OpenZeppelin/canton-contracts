@@ -84,4 +84,4 @@ template SoftwareLicense
       do pure ()
 
 policyEpochMustIncreaseFailureMsg : Text
-policyEpochMustIncreaseFailureMsg = "Licensing: policy epoch must increase"
+policyEpochMustIncreaseFailureMsg = "Policy epoch must increase"

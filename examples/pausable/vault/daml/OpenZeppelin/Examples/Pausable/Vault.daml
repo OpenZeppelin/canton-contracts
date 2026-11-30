@@ -91,7 +91,7 @@ nonPositiveAmountFailure : FailureStatus
 nonPositiveAmountFailure = FailureStatus with
   errorId = "myapp.com/vault-non-positive-amount"
   category = InvalidIndependentOfSystemState
-  message = "Vault: amount must be positive"
+  message = "Amount must be positive"
   meta = TextMap.empty
 
 -- | Raised when a withdrawal names more than the balance.
@@ -99,5 +99,5 @@ insufficientBalanceFailure : FailureStatus
 insufficientBalanceFailure = FailureStatus with
   errorId = "myapp.com/vault-insufficient-balance"
   category = InvalidGivenCurrentSystemStateOther
-  message = "Vault: amount exceeds balance"
+  message = "Amount exceeds balance"
   meta = TextMap.empty

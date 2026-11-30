@@ -50,7 +50,7 @@ requireSuccessorPending pending' new = do
 -- `errorId`: `openzeppelin.com/timelock-invalid-config`.
 invalidConfigFailure : FailureStatus
 invalidConfigFailure = mkTimelockFailure "invalid-config" InvalidIndependentOfSystemState
-  "Timelock: the policy needs a minDelay of zero or greater and a positive gracePeriod"
+  "The policy needs a minDelay of zero or greater and a positive gracePeriod"
   TextMap.empty
 
 -- | Raised when a schedule requests a delay shorter than `minDelay`, which
@@ -58,7 +58,7 @@ invalidConfigFailure = mkTimelockFailure "invalid-config" InvalidIndependentOfSy
 -- `errorId`: `openzeppelin.com/timelock-delay-too-short`.
 delayTooShortFailure : RelTime -> FailureStatus
 delayTooShortFailure minDelay = mkTimelockFailure "delay-too-short" InvalidIndependentOfSystemState
-  "Timelock: the delay is shorter than the minimum delay"
+  "The delay is shorter than the minimum delay"
   (TextMap.singleton "minDelay" (show (convertRelTimeToMicroseconds minDelay)))
 
 -- | Raised when `authority` does not sign both the timelock and the operation,
@@ -66,7 +66,7 @@ delayTooShortFailure minDelay = mkTimelockFailure "delay-too-short" InvalidIndep
 -- `errorId`: `openzeppelin.com/timelock-invalid-authority`.
 invalidAuthorityFailure : FailureStatus
 invalidAuthorityFailure = mkTimelockFailure "invalid-authority" InvalidIndependentOfSystemState
-  "Timelock: the authority must sign both the target and the operation"
+  "The authority must sign both the target and the operation"
   TextMap.empty
 
 -- | Raised when the timelock's pending list does not hold the operation: the
@@ -75,21 +75,21 @@ invalidAuthorityFailure = mkTimelockFailure "invalid-authority" InvalidIndepende
 -- `errorId`: `openzeppelin.com/timelock-not-pending`.
 notPendingFailure : FailureStatus
 notPendingFailure = mkTimelockFailure "not-pending" InvalidGivenCurrentSystemStateOther
-  "Timelock: the operation is not pending on this contract"
+  "The operation is not pending on this contract"
   TextMap.empty
 
 -- | Raised when the actor of an apply is outside the view's executors.
 -- `errorId`: `openzeppelin.com/timelock-not-executor`.
 notExecutorFailure : FailureStatus
 notExecutorFailure = mkTimelockFailure "not-executor" InvalidIndependentOfSystemState
-  "Timelock: the actor is not an executor of this operation"
+  "The actor is not an executor of this operation"
   TextMap.empty
 
 -- | Raised when the actor of a cancellation is outside the view's cancellers.
 -- `errorId`: `openzeppelin.com/timelock-not-canceller`.
 notCancellerFailure : FailureStatus
 notCancellerFailure = mkTimelockFailure "not-canceller" InvalidIndependentOfSystemState
-  "Timelock: the actor is not a canceller of this operation"
+  "The actor is not a canceller of this operation"
   TextMap.empty
 
 -- | Raised when `apply` or `unschedule` creates a successor whose pending list
@@ -97,7 +97,7 @@ notCancellerFailure = mkTimelockFailure "not-canceller" InvalidIndependentOfSyst
 -- `errorId`: `openzeppelin.com/timelock-pending-mismatch`.
 pendingMismatchFailure : FailureStatus
 pendingMismatchFailure = mkTimelockFailure "pending-mismatch" InvalidIndependentOfSystemState
-  "Timelock: the successor's pending list differs from the reduced list"
+  "The successor's pending list differs from the reduced list"
   TextMap.empty
 
 -- | Raised when an operation executes before `readyAt`, which `meta` carries
@@ -105,7 +105,7 @@ pendingMismatchFailure = mkTimelockFailure "pending-mismatch" InvalidIndependent
 -- `errorId`: `openzeppelin.com/timelock-not-ready`.
 notReadyFailure : Time -> FailureStatus
 notReadyFailure readyAt = mkTimelockFailure "not-ready" InvalidGivenCurrentSystemStateOther
-  "Timelock: the operation is not ready"
+  "The operation is not ready"
   (TextMap.singleton "readyAt" (show readyAt))
 
 -- | Raised when an operation executes at or after `expiresAt`, which `meta`
@@ -113,7 +113,7 @@ notReadyFailure readyAt = mkTimelockFailure "not-ready" InvalidGivenCurrentSyste
 -- `errorId`: `openzeppelin.com/timelock-expired`.
 expiredFailure : Time -> FailureStatus
 expiredFailure expiresAt = mkTimelockFailure "expired" InvalidGivenCurrentSystemStateOther
-  "Timelock: the operation has expired"
+  "The operation has expired"
   (TextMap.singleton "expiresAt" (show expiresAt))
 
 -- | Raised when a cleanup runs before `expiresAt`, which `meta` carries under
@@ -122,10 +122,10 @@ expiredFailure expiresAt = mkTimelockFailure "expired" InvalidGivenCurrentSystem
 -- `errorId`: `openzeppelin.com/timelock-not-expired`.
 notExpiredFailure : Optional Time -> FailureStatus
 notExpiredFailure None = mkTimelockFailure "not-expired" InvalidIndependentOfSystemState
-  "Timelock: the operation has no expiry"
+  "The operation has no expiry"
   TextMap.empty
 notExpiredFailure (Some expiresAt) = mkTimelockFailure "not-expired" InvalidGivenCurrentSystemStateOther
-  "Timelock: the operation has not expired"
+  "The operation has not expired"
   (TextMap.singleton "expiresAt" (show expiresAt))
 
 -- | Build a `FailureStatus` under the `openzeppelin.com/timelock-` error id

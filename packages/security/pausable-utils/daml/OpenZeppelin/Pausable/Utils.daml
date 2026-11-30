@@ -74,7 +74,7 @@ enforcedPauseFailure : FailureStatus
 enforcedPauseFailure = FailureStatus with
   errorId = "openzeppelin.com/pausable-enforced-pause"
   category = InvalidGivenCurrentSystemStateOther
-  message = "Pausable: the contract is paused"
+  message = "The contract is paused"
   meta = TextMap.empty
 
 -- | Raised when an operation requires the contract to be paused.
@@ -83,5 +83,5 @@ expectedPauseFailure : FailureStatus
 expectedPauseFailure = FailureStatus with
   errorId = "openzeppelin.com/pausable-expected-pause"
   category = InvalidGivenCurrentSystemStateOther
-  message = "Pausable: the contract is not paused"
+  message = "The contract is not paused"
   meta = TextMap.empty

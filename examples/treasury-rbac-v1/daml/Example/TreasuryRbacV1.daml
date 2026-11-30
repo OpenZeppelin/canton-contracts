@@ -197,16 +197,16 @@ template PaymentReceipt
     observer beneficiary
 
 amountMustBePositiveFailureMsg : Text
-amountMustBePositiveFailureMsg = "Treasury: payment amount must be positive"
+amountMustBePositiveFailureMsg = "Payment amount must be positive"
 
 wrongTreasuryFailureMsg : Text
-wrongTreasuryFailureMsg = "Treasury: workflow state belongs to another treasury policy"
+wrongTreasuryFailureMsg = "Workflow state belongs to another treasury policy"
 
 proposerCannotApproveFailureMsg : Text
-proposerCannotApproveFailureMsg = "Treasury: proposer cannot approve the same payment"
+proposerCannotApproveFailureMsg = "Proposer cannot approve the same payment"
 
 executorMustBeIndependentFailureMsg : Text
-executorMustBeIndependentFailureMsg = "Treasury: executor must differ from proposer and approver"
+executorMustBeIndependentFailureMsg = "Executor must differ from proposer and approver"
 
 policyEpochMustIncreaseFailureMsg : Text
-policyEpochMustIncreaseFailureMsg = "Treasury: policy epoch must increase"
+policyEpochMustIncreaseFailureMsg = "Policy epoch must increase"
