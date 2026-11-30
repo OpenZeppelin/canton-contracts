@@ -125,7 +125,7 @@ test_noGracePeriodNeverExpires = script do
   v.expiresAt === None
   passTime (days 400)
   r <- tryCleanup admin t1 op
-  expectFailure notExpiredFailure r
+  expectFailure (notExpiredFailure None) r
   t2 <- execute executor t1 op
   Some t <- queryContractId admin t2
   t.limit === 20.0
@@ -155,10 +155,10 @@ test_executeBeforeReadyFails = script do
   f@Fixture{..} <- setup
   (t1, op) <- scheduleLimit f 20.0 (days 2)
   r0 <- tryExecute executor t1 op
-  expectFailure notReadyFailure r0
+  expectFailure (notReadyFailure (addRelTime t0 (days 2))) r0
   passTime (days 2 - minutes 1)
   r1 <- tryExecute executor t1 op
-  expectFailure notReadyFailure r1
+  expectFailure (notReadyFailure (addRelTime t0 (days 2))) r1
 
 -- | `readyAt` itself is ready: the lower bound is inclusive.
 test_executeAtReadyAtSucceeds : Script ()
@@ -176,7 +176,7 @@ test_executeAfterExpiryFails = script do
   (t1, op) <- scheduleLimit f 20.0 (days 2)
   passTime (days 9)
   r <- tryExecute executor t1 op
-  expectFailure expiredFailure r
+  expectFailure (expiredFailure (addRelTime t0 (days 9))) r
 
 -- | The instant before `expiresAt` is still executable: the upper bound is
 -- exclusive.
@@ -442,10 +442,10 @@ test_cleanupOnlyAfterExpiry = script do
   f@Fixture{..} <- setup
   (t1, op) <- scheduleLimit f 20.0 (days 2)
   r0 <- tryCleanup admin t1 op
-  expectFailure notExpiredFailure r0
+  expectFailure (notExpiredFailure (Some (addRelTime t0 (days 9)))) r0
   passTime (days 5)
   r1 <- tryCleanup admin t1 op
-  expectFailure notExpiredFailure r1
+  expectFailure (notExpiredFailure (Some (addRelTime t0 (days 9)))) r1
   passTime (days 4)
   t2 <- cleanup admin t1 op
   Some t <- queryContractId admin t2
@@ -480,12 +480,12 @@ test_configChangeIsTimelocked = script do
   r <- trySubmit proposer do
     exerciseCmd treasury Treasury_ScheduleConfig with
       newConfig, readyAt = addRelTime t0 (hours 1)
-  expectFailure delayTooShortFailure r
+  expectFailure (delayTooShortFailure (days 1)) r
   (t1, op) <- submit proposer do
     exerciseCmd treasury Treasury_ScheduleConfig with
       newConfig, readyAt = addRelTime t0 (days 1)
   r2 <- tryExecute executor t1 op
-  expectFailure notReadyFailure r2
+  expectFailure (notReadyFailure (addRelTime t0 (days 1))) r2
   passTime (days 1)
   t2 <- execute executor t1 op
   Some t <- queryContractId admin t2
@@ -553,10 +553,10 @@ test_configChangeCleanupAfterExpiry = script do
     exerciseCmd treasury Treasury_ScheduleConfig with
       newConfig = oneDayWeekGrace, readyAt = addRelTime t0 (days 1)
   r <- tryCleanup admin t1 op
-  expectFailure notExpiredFailure r
+  expectFailure (notExpiredFailure (Some (addRelTime t0 (days 8)))) r
   passTime (days 8)
   r2 <- tryExecute executor t1 op
-  expectFailure expiredFailure r2
+  expectFailure (expiredFailure (addRelTime t0 (days 8))) r2
   _ <- cleanup admin t1 op
   gone <- queryContractId admin op
   gone === None
@@ -606,9 +606,10 @@ test_viewVisibilityFollowsTheTemplate = script do
 -- | The failure statuses are distinct and carry stable ids.
 test_failureStatusesAreDistinct : Script ()
 test_failureStatusesAreDistinct = script do
-  notReadyFailure.errorId === "openzeppelin.com/timelock-not-ready"
-  expiredFailure.errorId === "openzeppelin.com/timelock-expired"
-  notExpiredFailure.errorId === "openzeppelin.com/timelock-not-expired"
+  t <- getTime
+  (notReadyFailure t).errorId === "openzeppelin.com/timelock-not-ready"
+  (expiredFailure t).errorId === "openzeppelin.com/timelock-expired"
+  (notExpiredFailure None).errorId === "openzeppelin.com/timelock-not-expired"
   notPendingFailure.errorId === "openzeppelin.com/timelock-not-pending"
   notExecutorFailure.errorId === "openzeppelin.com/timelock-not-executor"
   notCancellerFailure.errorId === "openzeppelin.com/timelock-not-canceller"
@@ -651,7 +652,7 @@ test_directApplyRequiresReady = script do
   (t1, op) <- scheduleLimit (f with treasury = withAdminExecutor) 999.0 (days 2)
   r <- trySubmit admin do
     exerciseCmd (targetOf t1) Timelock_Apply with actor = admin, op = opOf op
-  expectFailure notReadyFailure r
+  expectFailure (notReadyFailure (addRelTime t0 (days 2))) r
   Some unchanged <- queryContractId admin t1
   unchanged.limit === 10.0
   Some _ <- queryContractId admin op
@@ -665,7 +666,7 @@ test_directApplyRefusesExpired = script do
   passTime (days 9)
   r <- trySubmit executor do
     exerciseCmd (targetOf t1) Timelock_Apply with actor = executor, op = opOf op
-  expectFailure expiredFailure r
+  expectFailure (expiredFailure (addRelTime t0 (days 9))) r
 
 -- | Direct application archives the operation and consumes its pending entry.
 test_directApplyCompletesLifecycle : Script ()
@@ -707,7 +708,7 @@ test_directConfigChangeRequiresReady = script do
       newConfig = immediate, readyAt = addRelTime t0 (days 1)
   r <- trySubmit executor do
     exerciseCmd (targetOf t1) Timelock_Apply with actor = executor, op = opOf op
-  expectFailure notReadyFailure r
+  expectFailure (notReadyFailure (addRelTime t0 (days 1))) r
   Some t <- queryContractId admin t1
   t.config === oneDayWeekGrace
 
@@ -734,7 +735,7 @@ test_directDropRequiresExpiry = script do
   r <- trySubmit executor do
     exerciseCmd (targetOf t1) Timelock_Drop with
       actor = executor, op = opOf op, reason = CleanupOperation
-  expectFailure notExpiredFailure r
+  expectFailure (notExpiredFailure (Some (addRelTime t0 (days 9)))) r
   Some _ <- queryContractId admin op
   pure ()
 
@@ -747,7 +748,7 @@ test_directDropRequiresAnExpiry = script do
   r <- trySubmit executor do
     exerciseCmd (targetOf t1) Timelock_Drop with
       actor = executor, op = opOf op, reason = CleanupOperation
-  expectFailure notExpiredFailure r
+  expectFailure (notExpiredFailure None) r
 
 -- | Direct cancellation archives the operation and removes its pending entry.
 test_directCancellationCompletesLifecycle : Script ()

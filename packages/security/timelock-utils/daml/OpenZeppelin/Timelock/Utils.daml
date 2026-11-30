@@ -136,7 +136,7 @@ scheduleAt : TimelockConfig -> Time -> Update TimelockedView
 scheduleAt config readyAt = do
   requireValidConfig config
   early <- isLedgerTimeLE (addRelTime readyAt (negate config.minDelay))
-  unless early (failWithStatus delayTooShortFailure)
+  unless early (failWithStatus (delayTooShortFailure config.minDelay))
   pure TimelockedView with
     readyAt
     expiresAt = fmap (addRelTime readyAt) config.gracePeriod
@@ -151,7 +151,7 @@ scheduleAt config readyAt = do
 scheduleAfter : TimelockConfig -> RelTime -> Update TimelockedView
 scheduleAfter config delay = do
   requireValidConfig config
-  unless (delay >= config.minDelay) (failWithStatus delayTooShortFailure)
+  unless (delay >= config.minDelay) (failWithStatus (delayTooShortFailure config.minDelay))
   now <- getTime
   let readyAt = addRelTime now delay
   pure TimelockedView with
@@ -180,10 +180,10 @@ requireReady : HasToInterface t Timelocked => t -> Update ()
 requireReady x = do
   let v = view (toInterface @Timelocked x)
   ready <- isLedgerTimeGE v.readyAt
-  unless ready (failWithStatus notReadyFailure)
+  unless ready (failWithStatus (notReadyFailure v.readyAt))
   whenSome v.expiresAt $ \expiresAt -> do
     live <- isLedgerTimeLT expiresAt
-    unless live (failWithStatus expiredFailure)
+    unless live (failWithStatus (expiredFailure expiresAt))
 
 -- | Fail with `notExpiredFailure` unless `expiresAt` is set and the ledger time
 -- is at or after it.
@@ -191,10 +191,10 @@ requireExpired : HasToInterface t Timelocked => t -> Update ()
 requireExpired x = do
   let v = view (toInterface @Timelocked x)
   case v.expiresAt of
-    None -> failWithStatus notExpiredFailure
+    None -> failWithStatus (notExpiredFailure None)
     Some expiresAt -> do
       expired <- isLedgerTimeGE expiresAt
-      unless expired (failWithStatus notExpiredFailure)
+      unless expired (failWithStatus (notExpiredFailure (Some expiresAt)))
 
 -- | Whether the operation may execute at `now`: `readyAt <= now`, and
 -- `now < expiresAt` when `expiresAt` is set.
