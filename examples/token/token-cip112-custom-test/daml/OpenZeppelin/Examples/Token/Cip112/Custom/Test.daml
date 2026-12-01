@@ -25,7 +25,7 @@ import DA.List (sort)
 import DA.Map qualified as Map
 import DA.Optional (isNone, isSome, optionalToList)
 import DA.Text (isInfixOf)
-import DA.Text qualified as T
+import DA.Text qualified as Text
 import DA.TextMap qualified as TextMap
 import DA.Time (addRelTime, days, hours, time)
 import Daml.Script
@@ -41,6 +41,7 @@ import Splice.TokenStandard.Utils
 
 import OpenZeppelin.Token.Cip112.TypesV1 (RegistryConfig(..))
 import OpenZeppelin.Examples.Token.Cip112.Custom
+import OpenZeppelin.Token.Cip112.Utils.Failures (insufficientFundsFailure)
 
 t0, t1, t2, t3, t4 : Time
 t0 = time (date 2026 Jan 1) 0 0 0
@@ -476,9 +477,9 @@ mustLackPauser pauser options cmds = do
   case result of
     Right _ -> abort "submission succeeded without the pauser"
     Left (AuthorizationError msg) -> do
-      let field start end = case T.splitOn start msg of
-            _ :: rest :: _ -> case T.splitOn end rest of
-              value :: _ -> T.splitOn "," value
+      let field start end = case Text.splitOn start msg of
+            _ :: rest :: _ -> case Text.splitOn end rest of
+              value :: _ -> Text.splitOn "," value
               [] -> []
             _ -> []
           required = field "requires authorizers " ", but only "
@@ -1558,6 +1559,19 @@ testTransferFeeGoesToTreasury = do
   [(changeCid, _)] <- query @MyHolding alice
   submitMustFail (actAs alice <> discloseMany [rulesDisclosure])
     (transferCmd app [alice] aliceArgs (mkTransfer app alice bob 149.0 [toInterfaceContractId @HoldingV2.Holding changeCid]))
+
+-- | Inputs below the fee report the shortfall of the amount plus the fee.
+testTransferFeeShortfallCountsTheAmount : Script ()
+testTransferFeeShortfallCountsTheAmount = do
+  app@App{..} <- setupWith 100
+  aliceTok <- mint app alice 0.5
+  (aliceArgs, _) <- statusFor app alice
+  forA_ [([], 101.0), ([aliceTok], 100.5)] $ \(inputs, missing) -> do
+    result <- trySubmit (actAs alice <> discloseMany [rulesDisclosure])
+      (transferCmd app [alice] aliceArgs (mkTransfer app alice bob 100.0 inputs))
+    case result of
+      Left (FailureStatusError status) -> status === insufficientFundsFailure "TOK" missing
+      _ -> abort ("unexpected result: " <> show result)
 
 -- | The fee is two workflow calls: the fee leg consumes both inputs, the
 -- main transfer consumes the fee leg's change. Three spends, one transfer.

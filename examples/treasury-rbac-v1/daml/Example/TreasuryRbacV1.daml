@@ -2,7 +2,10 @@
 -- Example-only 0.x contracts; migration and payment-ID uniqueness belong to the application.
 module Example.TreasuryRbacV1 where
 
+import DA.Action (unless)
+import DA.Fail (failWithStatus, FailureStatus(..), invalidArgument)
 import DA.Functor (void)
+import qualified DA.TextMap as TextMap
 import qualified Example.TreasuryRbacV1.RolePolicy as RolePolicy
 import qualified OpenZeppelin.ScopedAuthorizationGrantV1 as SAG
 
@@ -65,7 +68,7 @@ template Treasury
       controller authorization.actor
       do
         void $ SAG.requirePermission this self RolePolicy.PaymentProposer authorization
-        assertMsg eAmountMustBePositive (amount > 0.0)
+        assertMsg "Payment amount must be positive" (amount > 0.0)
         create PaymentProposal with
           owner
           treasuryCid = self
@@ -81,7 +84,7 @@ template Treasury
       with newPolicyEpoch : Int
       controller owner
       do
-        assertMsg ePolicyEpochMustIncrease (newPolicyEpoch > policyEpoch)
+        assertMsg "Policy epoch must increase" (newPolicyEpoch > policyEpoch)
         create this with policyEpoch = newPolicyEpoch
 
 -- | Proposal signed by the owner and proposer, with no additional observers.
@@ -107,13 +110,12 @@ template PaymentProposal
       controller authorization.actor
       do
         treasury <- fetch treasuryCid
-        assertMsg eWrongTreasury
+        assertMsg wrongTreasuryFailureMsg
           (treasury.owner == owner
             && treasury.treasuryId == treasuryId
             && treasury.policyEpoch == policyEpoch)
         void $ SAG.requirePermission treasury treasuryCid RolePolicy.PaymentApprover authorization
-        assertMsg eProposerCannotApprove
-          (proposer /= authorization.actor)
+        unless (proposer /= authorization.actor) (failWithStatus proposerCannotApproveFailure)
         create ApprovedPayment with
           owner
           treasuryCid
@@ -150,14 +152,13 @@ template ApprovedPayment
       controller authorization.actor
       do
         treasury <- fetch treasuryCid
-        assertMsg eWrongTreasury
+        assertMsg wrongTreasuryFailureMsg
           (treasury.owner == owner
             && treasury.treasuryId == treasuryId
             && treasury.policyEpoch == policyEpoch)
         void $ SAG.requirePermission treasury treasuryCid RolePolicy.PaymentExecutor authorization
-        assertMsg eExecutorMustBeIndependent
-          (authorization.actor /= proposer
-            && authorization.actor /= approver)
+        unless (authorization.actor /= proposer && authorization.actor /= approver)
+          (failWithStatus executorNotIndependentFailure)
         create PaymentReceipt with
           owner
           treasuryCid
@@ -196,17 +197,21 @@ template PaymentReceipt
     signatory owner, proposer, approver, executor
     observer beneficiary
 
-eAmountMustBePositive : Text
-eAmountMustBePositive = "Treasury: payment amount must be positive"
+wrongTreasuryFailureMsg : Text
+wrongTreasuryFailureMsg = "Workflow state belongs to another treasury policy"
 
-eWrongTreasury : Text
-eWrongTreasury = "Treasury: workflow state belongs to another treasury policy"
+-- | Raised when the proposer of a payment approves it.
+proposerCannotApproveFailure : FailureStatus
+proposerCannotApproveFailure = FailureStatus with
+  errorId = "example.com/treasury-proposer-cannot-approve"
+  category = invalidArgument
+  message = "Proposer cannot approve the same payment"
+  meta = TextMap.empty
 
-eProposerCannotApprove : Text
-eProposerCannotApprove = "Treasury: proposer cannot approve the same payment"
-
-eExecutorMustBeIndependent : Text
-eExecutorMustBeIndependent = "Treasury: executor must differ from proposer and approver"
-
-ePolicyEpochMustIncrease : Text
-ePolicyEpochMustIncrease = "Treasury: policy epoch must increase"
+-- | Raised when the proposer or the approver of a payment executes it.
+executorNotIndependentFailure : FailureStatus
+executorNotIndependentFailure = FailureStatus with
+  errorId = "example.com/treasury-executor-not-independent"
+  category = invalidArgument
+  message = "Executor must differ from proposer and approver"
+  meta = TextMap.empty

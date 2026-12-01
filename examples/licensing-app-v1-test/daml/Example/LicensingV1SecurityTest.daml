@@ -9,7 +9,7 @@ import Daml.Script
 
 import qualified Example.LicensingV1 as App
 import qualified Example.LicensingV1.Policy as Policy
-import qualified Example.LicensingV1Test as F
+import qualified Example.LicensingV1Test as Fixtures
 import qualified OpenZeppelin.ScopedAuthorizationGrantV1 as SAG
 
 data Setup = Setup with
@@ -27,7 +27,7 @@ setup = do
   licensee <- allocateParty "licensee"
   registry <- submit licensor do
     createCmd App.LicenseRegistry with licensor; registryId = "registry"; policyEpoch = 0
-  disclosure <- F.discloseTo @App.LicenseRegistry licensor registry
+  disclosure <- Fixtures.discloseTo @App.LicenseRegistry licensor registry
   grant <- submit licensor do
     exerciseCmd registry App.LicenseRegistry_AppointOperator with
       operator; validFrom = None; validUntil = None
@@ -43,8 +43,8 @@ issue s auth = exerciseCmd s.registry App.LicenseRegistry_Issue with
 test_issuanceIsReusableAndLicenseRevocationIsIndependent : Script ()
 test_issuanceIsReusableAndLicenseRevocationIsIndependent = script do
   s <- setup
-  first <- F.submitDisclosed s.operator [s.disclosure] (issue s (authorization s))
-  second <- F.submitDisclosed s.operator [s.disclosure] (issue s (authorization s))
+  first <- Fixtures.submitDisclosed s.operator [s.disclosure] (issue s (authorization s))
+  second <- Fixtures.submitDisclosed s.operator [s.disclosure] (issue s (authorization s))
   submitMustFail s.licensee do exerciseCmd first App.SoftwareLicense_Revoke
   submit s.licensor do exerciseCmd first App.SoftwareLicense_Revoke
   queryContractId s.licensee first >>= (=== None)
@@ -58,10 +58,10 @@ test_issuanceIsReusableAndLicenseRevocationIsIndependent = script do
 test_administrationRequiresLicensor : Script ()
 test_administrationRequiresLicensor = script do
   s <- setup
-  F.submitDisclosedMustFail s.operator [s.disclosure] do
+  Fixtures.submitDisclosedMustFail s.operator [s.disclosure] do
     exerciseCmd s.registry App.LicenseRegistry_AppointOperator with
       operator = s.operator; validFrom = None; validUntil = None
-  F.submitDisclosedMustFail s.operator [s.disclosure] do
+  Fixtures.submitDisclosedMustFail s.operator [s.disclosure] do
     exerciseCmd s.registry App.LicenseRegistry_RotatePolicyEpoch with newPolicyEpoch = 1
   forA_ [0, -1] \epoch -> submitMustFail s.licensor do
     exerciseCmd s.registry App.LicenseRegistry_RotatePolicyEpoch with newPolicyEpoch = epoch
@@ -74,7 +74,7 @@ test_forgedAndStolenCredentialsCannotIssue : Script ()
 test_forgedAndStolenCredentialsCannotIssue = script do
   s <- setup
   outsider <- allocateParty "outsider"
-  grantDisclosure <- F.discloseTo @SAG.AuthorizationGrant s.licensor s.grant
+  grantDisclosure <- Fixtures.discloseTo @SAG.AuthorizationGrant s.licensor s.grant
   result <- submitWithError (actAs outsider <> discloseMany [s.disclosure, grantDisclosure])
     (issue s (SAG.Authorization with actor = outsider; grantCid = s.grant))
   case result of
@@ -105,14 +105,14 @@ test_revokeRenounceAndArchivePreventFurtherIssuance = script do
       exerciseCmd s.registry App.LicenseRegistry_AppointOperator with
         operator = s.operator; validFrom = None; validUntil = None
     let auth = (authorization s) with grantCid = grant
-    license <- F.submitDisclosed s.operator [s.disclosure] (issue s auth)
+    license <- Fixtures.submitDisclosed s.operator [s.disclosure] (issue s auth)
     case mode of
       0 -> submit s.licensor do exerciseCmd grant SAG.AuthorizationGrant_Revoke
       1 -> submit s.operator do exerciseCmd grant SAG.AuthorizationGrant_Renounce
       _ -> submit s.licensor do archiveCmd grant
     active <- queryContractId s.licensee license
     assertMsg "removing an operator grant must preserve issued licenses" (Optional.isSome active)
-    F.submitDisclosedMustFail s.operator [s.disclosure] (issue s auth)
+    Fixtures.submitDisclosedMustFail s.operator [s.disclosure] (issue s auth)
 
 test_validityBoundsPropagateThroughTheApp : Script ()
 test_validityBoundsPropagateThroughTheApp = script do
@@ -132,7 +132,7 @@ test_validityBoundsPropagateThroughTheApp = script do
     FailureStatusError status -> status.errorId === "openzeppelin.com/scoped-authorization-grant-not-yet-valid"
     other -> fail $ "expected lower-bound failure, got " <> show other
   setTime start
-  _ <- F.submitDisclosed s.operator [s.disclosure] (issue s auth)
+  _ <- Fixtures.submitDisclosed s.operator [s.disclosure] (issue s auth)
   setTime end
   result <- submitWithError (actAs s.operator <> disclose s.disclosure) (issue s auth)
   case result of

@@ -1,6 +1,7 @@
 module Example.TreasuryRbacV1Test where
 
 import DA.Assert ((===))
+import DA.Fail (FailureStatus)
 import DA.Foldable (forA_)
 import Daml.Script
 
@@ -22,6 +23,15 @@ submitDisclosed actor contractDisclosures =
 submitDisclosedMustFail : Party -> [Disclosure] -> Commands a -> Script ()
 submitDisclosedMustFail actor contractDisclosures =
   submitMustFail (actAs actor <> discloseMany contractDisclosures)
+
+-- | Submit with disclosures and expect the failure status `expected`.
+submitDisclosedMustFailWith : FailureStatus -> Party -> [Disclosure] -> Commands a -> Script ()
+submitDisclosedMustFailWith expected actor contractDisclosures commands = do
+  result <- trySubmit (actAs actor <> discloseMany contractDisclosures) commands
+  case result of
+    Left (FailureStatusError actual) -> actual === expected
+    Left err -> fail ("expected " <> expected.errorId <> ", got " <> show err)
+    Right _ -> fail ("expected " <> expected.errorId <> " but the submission succeeded")
 
 createTreasury
   : Party -> Party -> Party -> Party -> Script (ContractId Treasury)
@@ -181,7 +191,7 @@ test_separationOfDutiesIsApplicationPolicy = script do
       amount = 1000.0
       currency = "USD"
 
-  submitDisclosedMustFail alice [treasuryDisclosure] do
+  submitDisclosedMustFailWith proposerCannotApproveFailure alice [treasuryDisclosure] do
     exerciseCmd proposal PaymentProposal_Approve with
       authorization = SAG.Authorization with actor = alice; grantCid = approverGrant
 

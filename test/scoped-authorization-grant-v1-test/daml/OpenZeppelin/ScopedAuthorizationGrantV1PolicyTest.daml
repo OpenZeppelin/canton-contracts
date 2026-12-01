@@ -148,24 +148,22 @@ test_typedPolicyPreservesMatchingFailures = script do
   let valid = grantFor resource cid Operate actor
   let cases =
         [ ((valid with authority = resource.reviewer),
-            "openzeppelin.com/scoped-authorization-grant-authority-mismatch",
-            [("expected", partyToText resource.owner), ("actual", partyToText resource.reviewer)])
+            SAG.authorityMismatchFailure resource.owner resource.reviewer)
         , ((valid with grantee = resource.reviewer),
-            "openzeppelin.com/scoped-authorization-grant-grantee-mismatch",
-            [("expected", partyToText actor), ("actual", partyToText resource.reviewer)])
+            SAG.granteeMismatchFailure actor resource.reviewer)
         , ((valid with scope = valid.scope with permission = "review"),
-            "openzeppelin.com/scoped-authorization-grant-scope-mismatch", [("fields", "permission")])
+            SAG.scopeMismatchFailure ["permission"])
         , ((valid with scope = valid.scope with policyEpoch = 2),
-            "openzeppelin.com/scoped-authorization-grant-scope-mismatch", [("fields", "policyEpoch")])
+            SAG.scopeMismatchFailure ["policyEpoch"])
         , (grantFor resource duplicate Operate actor,
-            "openzeppelin.com/scoped-authorization-grant-scope-mismatch", [("fields", "resourceInstanceCid")])
+            SAG.scopeMismatchFailure ["resourceInstanceCid"])
         ]
-  forA_ cases \(payload, errorId, metadata) -> do
+  forA_ cases \(payload, expected) -> do
     grant <- issue payload
     grantDisclosure <- Fixtures.discloseTo @SAG.AuthorizationGrant payload.authority grant
     checkWithoutUse (actAs actor <> discloseMany [disclosure, grantDisclosure]) cid Operate
-      (SAG.Authorization actor grant) (Left (errorId, metadata))
-    Fixtures.submitDisclosedMustFailWith errorId metadata actor [disclosure, grantDisclosure] do
+      (SAG.Authorization actor grant) (Left expected)
+    Fixtures.submitDisclosedMustFailWith expected actor [disclosure, grantDisclosure] do
       exerciseCmd cid PolicyResource_Operate with authorization = SAG.Authorization actor grant
     Use.assertGrantActive payload.authority grant
 
@@ -224,9 +222,9 @@ typedCheckValidityWindowsFrom start = do
   let upper = addRelTime lower (days 1)
   grant <- issue ((grantFor resource cid Operate actor) with validFrom = Some lower; validUntil = Some upper)
   forA_
-    [ (start, Left ("openzeppelin.com/scoped-authorization-grant-not-yet-valid", [("validFrom", show lower)]))
+    [ (start, Left (SAG.notYetValidFailure lower))
     , (lower, Right ())
-    , (upper, Left ("openzeppelin.com/scoped-authorization-grant-expired", [("validUntil", show upper)]))
+    , (upper, Left (SAG.expiredFailure upper))
     ] \(now, expected) -> do
       setTime now
       checkWithoutUse (actAs actor <> disclose disclosure) cid Operate (SAG.Authorization actor grant) expected

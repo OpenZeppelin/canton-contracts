@@ -6,7 +6,7 @@ import qualified DA.Optional as Optional
 import Daml.Script
 
 import qualified OpenZeppelin.ScopedAuthorizationGrantV1 as SAG
-import qualified OpenZeppelin.ScopedAuthorizationGrantV1Test as F
+import qualified OpenZeppelin.ScopedAuthorizationGrantV1Test as Fixtures
 
 createGrant : Party -> Party -> SAG.AuthorizationScope -> Script (ContractId SAG.AuthorizationGrant)
 createGrant authority grantee scope = submit authority do
@@ -15,20 +15,20 @@ createGrant authority grantee scope = submit authority do
 
 test_closedWindowAndSelfGrant : Script ()
 test_closedWindowAndSelfGrant = script do
-  setTime F.t0
+  setTime Fixtures.t0
   authority <- allocateParty "authority"
   grant <- submit authority do
     createCmd SAG.AuthorizationGrant with
-      authority; grantee = authority; scope = F.treasuryScope 1
-      validFrom = Some F.t0; validUntil = Some F.t1
+      authority; grantee = authority; scope = Fixtures.treasuryScope 1
+      validFrom = Some Fixtures.t0; validUntil = Some Fixtures.t1
   check <- submit authority do
-    createCmd F.AuthorizationCheck with authority; requiredScope = F.treasuryScope 1
+    createCmd Fixtures.AuthorizationCheck with authority; requiredScope = Fixtures.treasuryScope 1
   submit authority do
-    exerciseCmd check F.AuthorizationCheck_Run with
+    exerciseCmd check Fixtures.AuthorizationCheck_Run with
       authorization = SAG.Authorization with actor = authority; grantCid = grant
-  setTime F.t1
-  F.submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-expired" [("validUntil", show F.t1)] authority [] do
-    exerciseCmd check F.AuthorizationCheck_Run with
+  setTime Fixtures.t1
+  Fixtures.submitDisclosedMustFailWith (SAG.expiredFailure Fixtures.t1) authority [] do
+    exerciseCmd check Fixtures.AuthorizationCheck_Run with
       authorization = SAG.Authorization with actor = authority; grantCid = grant
 
 test_implicitArchiveAndStaleDisclosure : Script ()
@@ -36,11 +36,11 @@ test_implicitArchiveAndStaleDisclosure = script do
   authority <- allocateParty "authority"
   actor <- allocateParty "actor"
   check <- submit authority do
-    createCmd F.AuthorizationCheck with authority; requiredScope = F.treasuryScope 1
-  checkDisclosure <- F.discloseTo @F.AuthorizationCheck authority check
+    createCmd Fixtures.AuthorizationCheck with authority; requiredScope = Fixtures.treasuryScope 1
+  checkDisclosure <- Fixtures.discloseTo @Fixtures.AuthorizationCheck authority check
   forA_ ([0, 1, 2] : [Int]) \mode -> do
-    grant <- createGrant authority actor (F.treasuryScope 1)
-    disclosure <- F.discloseTo @SAG.AuthorizationGrant authority grant
+    grant <- createGrant authority actor (Fixtures.treasuryScope 1)
+    disclosure <- Fixtures.discloseTo @SAG.AuthorizationGrant authority grant
     case mode of
       0 -> do
         submitMustFail actor do archiveCmd grant
@@ -48,28 +48,28 @@ test_implicitArchiveAndStaleDisclosure = script do
       1 -> submit authority do exerciseCmd grant SAG.AuthorizationGrant_Revoke
       _ -> submit actor do exerciseCmd grant SAG.AuthorizationGrant_Renounce
     queryContractId actor grant >>= (=== None)
-    F.submitDisclosedMustFail actor [disclosure] do
+    Fixtures.submitDisclosedMustFail actor [disclosure] do
       exerciseCmd grant SAG.AuthorizationGrant_Use
-    F.submitDisclosedMustFail actor [disclosure, checkDisclosure] do
-      exerciseCmd check F.AuthorizationCheck_Run with
+    Fixtures.submitDisclosedMustFail actor [disclosure, checkDisclosure] do
+      exerciseCmd check Fixtures.AuthorizationCheck_Run with
         authorization = SAG.Authorization with actor; grantCid = grant
 
 test_epochReuseAndFutureGrants : Script ()
 test_epochReuseAndFutureGrants = script do
   authority <- allocateParty "authority"
   actor <- allocateParty "actor"
-  first <- createGrant authority actor (F.treasuryScope 1)
-  future <- createGrant authority actor (F.treasuryScope 2)
+  first <- createGrant authority actor (Fixtures.treasuryScope 1)
+  future <- createGrant authority actor (Fixtures.treasuryScope 2)
   -- Recreating the logical resource with an old epoch re-enables its active grants.
   forA_ [1, 2, 1] \epoch -> do
     check <- submit authority do
-      createCmd F.AuthorizationCheck with authority; requiredScope = F.treasuryScope epoch
-    disclosure <- F.discloseTo @F.AuthorizationCheck authority check
+      createCmd Fixtures.AuthorizationCheck with authority; requiredScope = Fixtures.treasuryScope epoch
+    disclosure <- Fixtures.discloseTo @Fixtures.AuthorizationCheck authority check
     forA_ [(1, first), (2, future)] \(grantEpoch, grant) -> do
-      let command = exerciseCmd check F.AuthorizationCheck_Run with
+      let command = exerciseCmd check Fixtures.AuthorizationCheck_Run with
             authorization = SAG.Authorization with actor; grantCid = grant
-      if grantEpoch == epoch then F.submitDisclosed actor [disclosure] command
-      else F.submitDisclosedMustFailWith "openzeppelin.com/scoped-authorization-grant-scope-mismatch" [("fields", "policyEpoch")]
+      if grantEpoch == epoch then Fixtures.submitDisclosed actor [disclosure] command
+      else Fixtures.submitDisclosedMustFailWith (SAG.scopeMismatchFailure ["policyEpoch"])
         actor [disclosure] command
     submit authority do archiveCmd check
 
@@ -77,28 +77,28 @@ test_logicalScopeCanBeSharedAcrossResources : Script ()
 test_logicalScopeCanBeSharedAcrossResources = script do
   authority <- allocateParty "authority"
   actor <- allocateParty "actor"
-  grant <- createGrant authority actor (F.treasuryScope 1)
+  grant <- createGrant authority actor (Fixtures.treasuryScope 1)
   forA_ ([1, 2] : [Int]) \_ -> do
     check <- submit authority do
-      createCmd F.AuthorizationCheck with authority; requiredScope = F.treasuryScope 1
-    disclosure <- F.discloseTo @F.AuthorizationCheck authority check
-    F.submitDisclosed actor [disclosure] do
-      exerciseCmd check F.AuthorizationCheck_Run with
+      createCmd Fixtures.AuthorizationCheck with authority; requiredScope = Fixtures.treasuryScope 1
+    disclosure <- Fixtures.discloseTo @Fixtures.AuthorizationCheck authority check
+    Fixtures.submitDisclosed actor [disclosure] do
+      exerciseCmd check Fixtures.AuthorizationCheck_Run with
         authorization = SAG.Authorization with actor; grantCid = grant
 
 test_scopeCidIsAnIdentifierNotALivenessCheck : Script ()
 test_scopeCidIsAnIdentifierNotALivenessCheck = script do
   authority <- allocateParty "authority"
   actor <- allocateParty "actor"
-  anchor <- submit authority do createCmd F.ScopeAnchor with authority
-  let scope = (F.treasuryScope 1) with resourceInstanceCid = Some (coerceContractId anchor)
+  anchor <- submit authority do createCmd Fixtures.ScopeAnchor with authority
+  let scope = (Fixtures.treasuryScope 1) with resourceInstanceCid = Some (coerceContractId anchor)
   grant <- createGrant authority actor scope
   check <- submit authority do
-    createCmd F.AuthorizationCheck with authority; requiredScope = scope
-  disclosure <- F.discloseTo @F.AuthorizationCheck authority check
+    createCmd Fixtures.AuthorizationCheck with authority; requiredScope = scope
+  disclosure <- Fixtures.discloseTo @Fixtures.AuthorizationCheck authority check
   submit authority do archiveCmd anchor
-  F.submitDisclosed actor [disclosure] do
-    exerciseCmd check F.AuthorizationCheck_Run with
+  Fixtures.submitDisclosed actor [disclosure] do
+    exerciseCmd check Fixtures.AuthorizationCheck_Run with
       authorization = SAG.Authorization with actor; grantCid = grant
 
 test_visibilityDoesNotConferAuthority : Script ()
@@ -106,7 +106,7 @@ test_visibilityDoesNotConferAuthority = script do
   authority <- allocateParty "authority"
   actor <- allocateParty "actor"
   outsider <- allocateParty "outsider"
-  grant <- createGrant authority actor (F.treasuryScope 1)
+  grant <- createGrant authority actor (Fixtures.treasuryScope 1)
   visible <- query @SAG.AuthorizationGrant actor
   length visible === 1
   query @SAG.AuthorizationGrant outsider >>= (=== [])
@@ -120,7 +120,7 @@ test_revocationOrderingIsAtomic : Script ()
 test_revocationOrderingIsAtomic = script do
   authority <- allocateParty "authority"
   actor <- allocateParty "actor"
-  grant <- createGrant authority actor (F.treasuryScope 1)
+  grant <- createGrant authority actor (Fixtures.treasuryScope 1)
   submitMustFail [authority, actor]
     (exerciseCmd grant SAG.AuthorizationGrant_Revoke *> exerciseCmd grant SAG.AuthorizationGrant_Use)
   active <- queryContractId authority grant
