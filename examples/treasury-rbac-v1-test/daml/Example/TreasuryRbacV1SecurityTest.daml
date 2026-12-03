@@ -81,15 +81,26 @@ test_eachRoleGrantCanAuthorizeMultiplePayments = script do
   s <- setup
   forA_ ([1, 2] : [Int]) \_ -> do
     (approved, disclosure) <- createApproval s
-    query @App.ApprovedPayment s.beneficiary >>= (=== [])
-    receipt <- Fixtures.submitDisclosed s.executor [s.disclosure, disclosure] (execute s approved)
-    submitMustFail s.owner do archiveCmd receipt
-    submit [s.owner, s.proposer, s.approver, s.executor] do archiveCmd receipt
-    queryContractId s.beneficiary receipt >>= (=== None)
+    Fixtures.submitDisclosed s.executor [s.disclosure, disclosure] (execute s approved)
   forA_ [(s.proposer, s.proposerGrant), (s.approver, s.approverGrant), (s.executor, s.executorGrant)]
     \(member, grant) -> do
       active <- queryContractId member grant
       assertMsg "workflow must preserve role membership" (Optional.isSome active)
+
+test_approvalIsHiddenFromBeneficiary : Script ()
+test_approvalIsHiddenFromBeneficiary = script do
+  s <- setup
+  _ <- createApproval s
+  query @App.ApprovedPayment s.beneficiary >>= (=== [])
+
+test_receiptArchiveNeedsEverySignatory : Script ()
+test_receiptArchiveNeedsEverySignatory = script do
+  s <- setup
+  (approved, disclosure) <- createApproval s
+  receipt <- Fixtures.submitDisclosed s.executor [s.disclosure, disclosure] (execute s approved)
+  submitMustFail s.owner do archiveCmd receipt
+  submit [s.owner, s.proposer, s.approver, s.executor] do archiveCmd receipt
+  queryContractId s.beneficiary receipt >>= (=== None)
 
 test_eachRoleHasItsOwnAdministrator : Script ()
 test_eachRoleHasItsOwnAdministrator = script do
