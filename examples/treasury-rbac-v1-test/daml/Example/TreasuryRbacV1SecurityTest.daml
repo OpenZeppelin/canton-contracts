@@ -93,8 +93,8 @@ test_approvalIsHiddenFromBeneficiary = script do
   _ <- createApproval s
   query @App.ApprovedPayment s.beneficiary >>= (=== [])
 
-test_receiptArchiveNeedsEverySignatory : Script ()
-test_receiptArchiveNeedsEverySignatory = script do
+test_receiptArchiveNeedsMoreThanTheOwner : Script ()
+test_receiptArchiveNeedsMoreThanTheOwner = script do
   s <- setup
   (approved, disclosure) <- createApproval s
   receipt <- Fixtures.submitDisclosed s.executor [s.disclosure, disclosure] (execute s approved)
