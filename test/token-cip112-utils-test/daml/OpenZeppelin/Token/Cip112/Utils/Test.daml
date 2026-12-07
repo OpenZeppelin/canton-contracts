@@ -12,6 +12,7 @@ module OpenZeppelin.Token.Cip112.Utils.Test where
 import DA.Action (unless)
 import DA.Assert ((===))
 import DA.Date (date, Month(Jan))
+import DA.Fail (FailureStatus, failedPrecondition, invalidArgument)
 import DA.List (dedupSort)
 import DA.Map qualified as Map
 import DA.Text (isInfixOf)
@@ -27,6 +28,7 @@ import Splice.TokenStandard.Utils (accountParties, basicAccount, burnAccount, ma
 import Splice.Api.Token.AllocationInstructionV2 qualified as AllocationInstructionV2
 
 import OpenZeppelin.Token.Cip112.TypesV1
+import OpenZeppelin.Token.Cip112.Utils.Failures
 import OpenZeppelin.Token.Cip112.Utils.Holding
 import OpenZeppelin.Token.Cip112.Utils.Transfer
 import OpenZeppelin.Token.Cip112.Utils.Allocation
@@ -176,6 +178,15 @@ mustFailWith expected options cmds = do
     Right _ -> abort "submission succeeded but was expected to fail"
     Left err -> unless (expected `isInfixOf` show err) $
       abort ("submission failed for an unexpected reason: " <> show err)
+
+-- | Submit `cmds` and expect them to fail with exactly `expected`.
+mustFailWithStatus : FailureStatus -> SubmitOptions -> Commands a -> Script ()
+mustFailWithStatus expected options cmds = do
+  result <- trySubmit options cmds
+  case result of
+    Left (FailureStatusError actual) -> actual === expected
+    Left err -> abort ("submission failed for an unexpected reason: " <> show err)
+    Right _ -> abort "submission succeeded but was expected to fail"
 
 data Fixture = Fixture with
     admin : Party
@@ -606,7 +617,7 @@ testConsumeUnlockedRefusesIndefiniteLock : Script ()
 testConsumeUnlockedRefusesIndefiniteLock = do
   Fixture{..} <- setup
   cid <- unitHolding admin alice (basicAccount alice) (Some (lockUntil admin None))
-  mustFailWith "input holding is locked indefinitely" (actAs admin) $
+  mustFailWithStatus (holdingLockedFailure (lockUntil admin None)) (actAs admin) $
     exerciseCmd harnessCid Harness_ConsumeUnlocked with
       cid; expectedAccount = basicAccount alice; actors = [admin]
 
@@ -650,7 +661,7 @@ testExpireAllocationsRefusesNoExpiry = do
   f@Fixture{..} <- setup
   setTime t3
   cmd <- expireUnit f ((unitAllocationView admin alice) with expiresAt = None) [admin]
-  mustFailWith "cannot expire an allocation without an expiry time" (actAs admin) cmd
+  mustFailWithStatus allocationNeverExpiresFailure (actAs admin) cmd
 
 testExpireAllocationsRefusesLiveAllocation : Script ()
 testExpireAllocationsRefusesLiveAllocation = do
@@ -680,3 +691,28 @@ testExpireAllocationsRunsTheCheck = do
     createCmd UnitAllocation with claimedView = unitAllocationView admin alice; admin = attacker
   mustFailWith "allocation is signed by another admin" (actAs [admin, attacker])
     (expireOne f (toInterfaceContractId otherSigned) [admin] [admin, attacker])
+
+-- | Each status carries the `errorId`, category, and `meta` a client matches
+-- on. `maxTTL` is 90 days in microseconds.
+testFailureStatusesAreStable : Script ()
+testFailureStatusesAreStable = do
+  let maxTTL = [("maxTTL", "7776000000000")]
+      expect status errorId category meta = do
+        status.errorId === errorId
+        status.category === category
+        status.meta === TextMap.fromList meta
+  admin <- allocateParty "admin"
+  expect (insufficientFundsFailure "TOK" 2.0) "openzeppelin.com/token-cip112-insufficient-funds"
+    failedPrecondition [("instrumentId", "TOK"), ("requiredAmount", "2.0")]
+  expect (holdingLockedFailure (lockUntil admin (Some t0))) "openzeppelin.com/token-cip112-holding-locked"
+    failedPrecondition [("expiresAt", show t0)]
+  expect (holdingLockedFailure (lockUntil admin None)) "openzeppelin.com/token-cip112-holding-locked"
+    invalidArgument []
+  expect holdingNotLockedFailure "openzeppelin.com/token-cip112-holding-not-locked" invalidArgument []
+  expect (executionWindowTooLongFailure (days 90)) "openzeppelin.com/token-cip112-execution-window-too-long"
+    failedPrecondition maxTTL
+  expect (settlementDeadlineTooLateFailure (days 90)) "openzeppelin.com/token-cip112-settlement-deadline-too-late"
+    invalidArgument maxTTL
+  expect (requestTooOldFailure (days 90)) "openzeppelin.com/token-cip112-request-too-old"
+    failedPrecondition maxTTL
+  expect allocationNeverExpiresFailure "openzeppelin.com/token-cip112-allocation-never-expires" invalidArgument []

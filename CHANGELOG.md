@@ -41,7 +41,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 - Added Scoped Authorization Grant for authority-signed, resource-scoped
   permissions with typed policies, expiry, revocation, conditional checks,
-  usage records, and structured failures.
+  usage records, and structured failures. The public module exports the
+  failure statuses.
 
 ### `openzeppelin-api-pausable-v1`
 
@@ -57,8 +58,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 - Added the function package `openzeppelin-pausable-utils` with public module
   `OpenZeppelin.Pausable.Utils`, holding the guards `whenNotPaused` and
-  `whenPaused`, `isPaused`, and the failure statuses `eEnforcedPause` and
-  `eExpectedPause`. It depends on `openzeppelin-api-pausable-v1`.
+  `whenPaused`, `isPaused`, and the failure statuses `enforcedPauseFailure` and
+  `expectedPauseFailure`. It depends on `openzeppelin-api-pausable-v1`.
 
 ### `openzeppelin-api-async-vault-v1`
 
@@ -148,6 +149,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
   untouched, and the holding bodies unlock an expired lock for the account
   parties or for the admin alone. It defines no serializable types and
   depends on `openzeppelin-token-cip112-types-v1`.
+- `OpenZeppelin.Token.Cip112.Utils.Failures` holds the failure statuses a
+  client can act on, each with a stable `errorId` under
+  `openzeppelin.com/token-cip112-`.
 - `HoldingOps` consumes holdings through three operations: `fundHolding`
   for caller-supplied inputs, `deliverHolding` for locked funding paid out,
   and `returnHolding` for locked funding returned to its owner. A rule in

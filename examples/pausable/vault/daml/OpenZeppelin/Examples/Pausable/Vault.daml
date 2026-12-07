@@ -8,7 +8,7 @@
 module OpenZeppelin.Examples.Pausable.Vault where
 
 import DA.Action (unless)
-import DA.Fail (FailureCategory (..), FailureStatus (..), failWithStatus)
+import DA.Fail (failWithStatus, FailureStatus(..), failedPrecondition, invalidArgument)
 import qualified DA.TextMap as TextMap
 import OpenZeppelin.Api.PausableV1 (Pausable, PausableView (..))
 import qualified OpenZeppelin.Pausable.Utils as Pausable
@@ -47,8 +47,8 @@ template Vault
       controller owner
       do
         Pausable.whenNotPaused this
-        unless (amount > 0.0) (failWithStatus eNonPositiveAmount)
-        unless (amount <= balance) (failWithStatus eInsufficientBalance)
+        unless (amount > 0.0) (failWithStatus nonPositiveAmountFailure)
+        unless (amount <= balance) (failWithStatus insufficientBalanceFailure)
         payout <- create Payout with payer = admin, recipient = owner, amount
         vault <- create this with balance = balance - amount
         pure (vault, payout)
@@ -87,17 +87,17 @@ template Vault
         create this with paused = False
 
 -- | Raised when a withdrawal names a non-positive amount.
-eNonPositiveAmount : FailureStatus
-eNonPositiveAmount = FailureStatus with
-  errorId = "myapp.com/vault-non-positive-amount"
-  category = InvalidIndependentOfSystemState
-  message = "Vault: amount must be positive"
+nonPositiveAmountFailure : FailureStatus
+nonPositiveAmountFailure = FailureStatus with
+  errorId = "example.com/vault-non-positive-amount"
+  category = invalidArgument
+  message = "Amount must be positive"
   meta = TextMap.empty
 
 -- | Raised when a withdrawal names more than the balance.
-eInsufficientBalance : FailureStatus
-eInsufficientBalance = FailureStatus with
-  errorId = "myapp.com/vault-insufficient-balance"
-  category = InvalidGivenCurrentSystemStateOther
-  message = "Vault: amount exceeds balance"
+insufficientBalanceFailure : FailureStatus
+insufficientBalanceFailure = FailureStatus with
+  errorId = "example.com/vault-insufficient-balance"
+  category = failedPrecondition
+  message = "Amount exceeds balance"
   meta = TextMap.empty

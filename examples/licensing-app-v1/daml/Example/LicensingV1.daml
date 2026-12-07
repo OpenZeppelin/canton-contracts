@@ -62,7 +62,7 @@ template LicenseRegistry
       with newPolicyEpoch : Int
       controller licensor
       do
-        assertMsg ePolicyEpochMustIncrease (newPolicyEpoch > policyEpoch)
+        assertMsg "Policy epoch must increase" (newPolicyEpoch > policyEpoch)
         create this with policyEpoch = newPolicyEpoch
 
 -- | License signed by the licensor and observed by the licensee.
@@ -82,6 +82,3 @@ template SoftwareLicense
     choice SoftwareLicense_Revoke : ()
       controller licensor
       do pure ()
-
-ePolicyEpochMustIncrease : Text
-ePolicyEpochMustIncrease = "Licensing: policy epoch must increase"

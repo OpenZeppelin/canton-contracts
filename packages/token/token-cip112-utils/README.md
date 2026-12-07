@@ -6,7 +6,7 @@ functions, with every template decision left to the caller.
 | Field | Value |
 |---|---|
 | Package | `openzeppelin-token-cip112-utils` |
-| Public modules | `OpenZeppelin.Token.Cip112.Utils.Holding`, `.Transfer`, `.Allocation`, `.Registry` |
+| Public modules | `OpenZeppelin.Token.Cip112.Utils.Holding`, `.Transfer`, `.Allocation`, `.Registry`, `.Failures` |
 | Depends on | `openzeppelin-token-cip112-types-v1` |
 | Version | `0.1.0` |
 | Status | Pre-release; unaudited |
@@ -51,6 +51,8 @@ functions, with every template decision left to the caller.
 - `holdingMergeImpl` and `holdingSplitImpl`: the bodies of consuming merge
   and split choices on a holding template, for account parties who
   rebalance without the registry.
+- `OpenZeppelin.Token.Cip112.Utils.Failures`: the failure statuses a client can
+  act on, each with a stable `errorId` under `openzeppelin.com/token-cip112-`.
 
 The functions read and return the `RegistryConfig`,
 `TransferInstructionState`, and `AllocationState` records of

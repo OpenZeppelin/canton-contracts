@@ -4,13 +4,14 @@
 module OpenZeppelin.Timelock.Utils.Internal where
 
 import DA.Action (unless)
-import DA.Fail (FailureCategory (..), FailureStatus (..), failWithStatus)
+import DA.Fail (failWithStatus, FailureStatus(..), failedPrecondition, invalidArgument)
 import qualified DA.TextMap as TextMap
+import DA.Time (RelTime, convertRelTimeToMicroseconds)
 
 import OpenZeppelin.Api.TimelockV1
 
--- | Fail with `eInvalidAuthority` unless the declared authority signs both
--- contracts and every signatory of the operation signs the timelock.
+-- | Fail with `invalidAuthorityFailure` unless the declared authority signs
+-- both contracts and every signatory of the operation signs the timelock.
 requireAuthority : Timelock -> Operation -> Update ()
 requireAuthority target op = do
   let authority = (view target).authority
@@ -18,100 +19,132 @@ requireAuthority target op = do
   unless (authority `elem` targetSignatories
       && authority `elem` signatory op
       && all (`elem` targetSignatories) (signatory op))
-    (failWithStatus eInvalidAuthority)
+    (failWithStatus invalidAuthorityFailure)
 
--- | Fail with `eNotExecutor` unless `actor` may execute under the view.
+-- | Fail with `notExecutorFailure` unless `actor` may execute under the view.
 requireExecutor : Party -> OperationView -> Update ()
 requireExecutor actor v =
-  unless (optional True (actor `elem`) v.executors) (failWithStatus eNotExecutor)
+  unless (optional True (actor `elem`) v.executors) (failWithStatus notExecutorFailure)
 
--- | Fail with `eNotCanceller` unless `actor` may cancel under the view.
+-- | Fail with `notCancellerFailure` unless `actor` may cancel under the view.
 requireCanceller : Party -> OperationView -> Update ()
 requireCanceller actor v =
-  unless (actor `elem` v.cancellers) (failWithStatus eNotCanceller)
+  unless (actor `elem` v.cancellers) (failWithStatus notCancellerFailure)
 
--- | Fail with `ePendingMismatch` unless the successor holds exactly the
+-- | Fail with `pendingMismatchFailure` unless the successor holds exactly the
 -- reduced pending list.
 requireSuccessorPending : Pending -> ContractId Timelock -> Update ()
 requireSuccessorPending pending' new = do
   successor <- fetch new
-  unless ((view successor).pending == pending') (failWithStatus ePendingMismatch)
+  unless ((view successor).pending == pending') (failWithStatus pendingMismatchFailure)
 
 -- Failure statuses. Each reaches the Ledger API as a `DAML_FAILURE` error
 -- carrying the `errorId` below, so a client matches on the id. A later
--- submission can succeed after `eNotReady` and `eNotExpired`; `eExpired` is
+-- submission can succeed after `notReadyFailure`, and after
+-- `notExpiredFailure` on an operation with an expiry; `expiredFailure` is
 -- final.
 
 -- | Raised when `isValidConfig` rejects a policy: a negative `minDelay`, or a
 -- `gracePeriod` of zero or less.
 -- `errorId`: `openzeppelin.com/timelock-invalid-config`.
-eInvalidConfig : FailureStatus
-eInvalidConfig = timelockFailure "invalid-config" InvalidIndependentOfSystemState
-  "Timelock: the policy needs a minDelay of zero or greater and a positive gracePeriod"
+invalidConfigFailure : FailureStatus
+invalidConfigFailure = FailureStatus with
+  errorId = "openzeppelin.com/timelock-invalid-config"
+  category = invalidArgument
+  message = "The policy needs a minDelay of zero or greater and a positive gracePeriod"
+  meta = TextMap.empty
 
--- | Raised when a schedule requests a delay shorter than `minDelay`.
+-- | Raised when a schedule requests a delay shorter than `minDelay`, which
+-- `meta` carries under `minDelay` in microseconds.
 -- `errorId`: `openzeppelin.com/timelock-delay-too-short`.
-eDelayTooShort : FailureStatus
-eDelayTooShort = timelockFailure "delay-too-short" InvalidIndependentOfSystemState
-  "Timelock: the delay is shorter than the minimum delay"
+delayTooShortFailure : RelTime -> FailureStatus
+delayTooShortFailure minDelay = FailureStatus with
+  errorId = "openzeppelin.com/timelock-delay-too-short"
+  category = invalidArgument
+  message = "The delay is shorter than the minimum delay"
+  meta = TextMap.singleton "minDelay" (show (convertRelTimeToMicroseconds minDelay))
 
 -- | Raised when `authority` does not sign both the timelock and the operation,
 -- or when the operation has a signatory that the timelock does not have.
 -- `errorId`: `openzeppelin.com/timelock-invalid-authority`.
-eInvalidAuthority : FailureStatus
-eInvalidAuthority = timelockFailure "invalid-authority" InvalidIndependentOfSystemState
-  "Timelock: the authority must sign both the target and the operation"
+invalidAuthorityFailure : FailureStatus
+invalidAuthorityFailure = FailureStatus with
+  errorId = "openzeppelin.com/timelock-invalid-authority"
+  category = invalidArgument
+  message = "The authority must sign both the target and the operation"
+  meta = TextMap.empty
 
 -- | Raised when the timelock's pending list does not hold the operation: the
 -- operation was created outside a schedule choice, was already applied or
 -- dropped, or belongs to another timelock.
 -- `errorId`: `openzeppelin.com/timelock-not-pending`.
-eNotPending : FailureStatus
-eNotPending = timelockFailure "not-pending" InvalidGivenCurrentSystemStateOther
-  "Timelock: the operation is not pending on this contract"
+notPendingFailure : FailureStatus
+notPendingFailure = FailureStatus with
+  errorId = "openzeppelin.com/timelock-not-pending"
+  category = failedPrecondition
+  message = "The operation is not pending on this contract"
+  meta = TextMap.empty
 
 -- | Raised when the actor of an apply is outside the view's executors.
 -- `errorId`: `openzeppelin.com/timelock-not-executor`.
-eNotExecutor : FailureStatus
-eNotExecutor = timelockFailure "not-executor" InvalidIndependentOfSystemState
-  "Timelock: the actor is not an executor of this operation"
+notExecutorFailure : FailureStatus
+notExecutorFailure = FailureStatus with
+  errorId = "openzeppelin.com/timelock-not-executor"
+  category = invalidArgument
+  message = "The actor is not an executor of this operation"
+  meta = TextMap.empty
 
 -- | Raised when the actor of a cancellation is outside the view's cancellers.
 -- `errorId`: `openzeppelin.com/timelock-not-canceller`.
-eNotCanceller : FailureStatus
-eNotCanceller = timelockFailure "not-canceller" InvalidIndependentOfSystemState
-  "Timelock: the actor is not a canceller of this operation"
+notCancellerFailure : FailureStatus
+notCancellerFailure = FailureStatus with
+  errorId = "openzeppelin.com/timelock-not-canceller"
+  category = invalidArgument
+  message = "The actor is not a canceller of this operation"
+  meta = TextMap.empty
 
 -- | Raised when `apply` or `unschedule` creates a successor whose pending list
 -- differs from the reduced list that the lifecycle function passed in.
 -- `errorId`: `openzeppelin.com/timelock-pending-mismatch`.
-ePendingMismatch : FailureStatus
-ePendingMismatch = timelockFailure "pending-mismatch" InvalidIndependentOfSystemState
-  "Timelock: the successor's pending list differs from the reduced list"
-
--- | Raised when an operation executes before `readyAt`.
--- `errorId`: `openzeppelin.com/timelock-not-ready`.
-eNotReady : FailureStatus
-eNotReady = timelockFailure "not-ready" InvalidGivenCurrentSystemStateOther
-  "Timelock: the operation is not ready"
-
--- | Raised when an operation executes at or after `expiresAt`.
--- `errorId`: `openzeppelin.com/timelock-expired`.
-eExpired : FailureStatus
-eExpired = timelockFailure "expired" InvalidGivenCurrentSystemStateOther
-  "Timelock: the operation has expired"
-
--- | Raised when a cleanup runs before `expiresAt`, or on an operation without one.
--- `errorId`: `openzeppelin.com/timelock-not-expired`.
-eNotExpired : FailureStatus
-eNotExpired = timelockFailure "not-expired" InvalidGivenCurrentSystemStateOther
-  "Timelock: the operation has not expired"
-
--- | Build a `FailureStatus` under the `openzeppelin.com/timelock-` error id
--- prefix.
-timelockFailure : Text -> FailureCategory -> Text -> FailureStatus
-timelockFailure name category message = FailureStatus with
-  errorId = "openzeppelin.com/timelock-" <> name
-  category
-  message
+pendingMismatchFailure : FailureStatus
+pendingMismatchFailure = FailureStatus with
+  errorId = "openzeppelin.com/timelock-pending-mismatch"
+  category = invalidArgument
+  message = "The successor's pending list differs from the reduced list"
   meta = TextMap.empty
+
+-- | Raised when an operation executes before `readyAt`, which `meta` carries
+-- under `readyAt`.
+-- `errorId`: `openzeppelin.com/timelock-not-ready`.
+notReadyFailure : Time -> FailureStatus
+notReadyFailure readyAt = FailureStatus with
+  errorId = "openzeppelin.com/timelock-not-ready"
+  category = failedPrecondition
+  message = "The operation is not ready"
+  meta = TextMap.singleton "readyAt" (show readyAt)
+
+-- | Raised when an operation executes at or after `expiresAt`, which `meta`
+-- carries under `expiresAt`.
+-- `errorId`: `openzeppelin.com/timelock-expired`.
+expiredFailure : Time -> FailureStatus
+expiredFailure expiresAt = FailureStatus with
+  errorId = "openzeppelin.com/timelock-expired"
+  category = failedPrecondition
+  message = "The operation has expired"
+  meta = TextMap.singleton "expiresAt" (show expiresAt)
+
+-- | Raised when a cleanup runs before `expiresAt`, which `meta` carries under
+-- `expiresAt`, or on an operation without an expiry, which no later
+-- submission can clean up.
+-- `errorId`: `openzeppelin.com/timelock-not-expired`.
+notExpiredFailure : Optional Time -> FailureStatus
+notExpiredFailure None = FailureStatus with
+  errorId = "openzeppelin.com/timelock-not-expired"
+  category = invalidArgument
+  message = "The operation has no expiry"
+  meta = TextMap.empty
+notExpiredFailure (Some expiresAt) = FailureStatus with
+  errorId = "openzeppelin.com/timelock-not-expired"
+  category = failedPrecondition
+  message = "The operation has not expired"
+  meta = TextMap.singleton "expiresAt" (show expiresAt)
