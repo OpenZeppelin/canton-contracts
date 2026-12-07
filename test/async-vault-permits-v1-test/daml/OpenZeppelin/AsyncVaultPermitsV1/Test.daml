@@ -443,6 +443,43 @@ testWithdrawingAValidatorWithdrawsItsParties = script do
   mustBeGone (ask admin rulesCid alice archivedPermit)
   admitted bob (ask admin rulesCid carol carolsPermit)
 
+-- | Each appointment is a grant of its own, so a validator appointed more
+-- than once holds as many grants. Revoking one leaves the others in effect:
+-- the validator still enables parties under them, and the permits made
+-- under them still admit their parties. The validator is withdrawn once the
+-- admin has revoked every grant it holds. The admin finds them among its own
+-- contracts and revokes them in one transaction.
+testAValidatorAppointedTwiceIsWithdrawnGrantByGrant : Script ()
+testAValidatorAppointedTwiceIsWithdrawnGrantByGrant = script do
+  s@Scene{..} <- scene
+  rules@(rulesCid, _) <- openRules s
+  first <- appoint admin rulesCid validator
+  second <- appoint admin rulesCid validator
+  third <- appoint admin rulesCid validator
+  underFirst <- enable rules validator first alice
+  underSecond <- enable rules validator second dave
+
+  submit admin do exerciseCmd first SAG.AuthorizationGrant_Revoke
+  mustBeGone (ask admin rulesCid alice underFirst)
+  mustBeGone (tryEnable rules validator first alice)
+  -- The other grants are untouched.
+  admitted validator (ask admin rulesCid dave underSecond)
+  alsoUnderSecond <- enable rules validator second alice
+  admitted validator (ask admin rulesCid alice alsoUnderSecond)
+
+  grants <- query @SAG.AuthorizationGrant admin
+  let held = [ cid | (cid, grant) <- grants
+             , grant.grantee == validator, grant.scope == enableScope "vault-1" 0 ]
+  length held === 2
+  assertMsg "the admin's contracts list the grants the validator still holds"
+    (all (`elem` held) [second, third])
+  submit admin do
+    forA_ held $ \cid -> exerciseCmd cid SAG.AuthorizationGrant_Revoke
+  mustBeGone (ask admin rulesCid dave underSecond)
+  mustBeGone (ask admin rulesCid alice alsoUnderSecond)
+  mustBeGone (tryEnable rules validator second alice)
+  mustBeGone (tryEnable rules validator third alice)
+
 -- The rules contract
 -------------------------------------------------------
 

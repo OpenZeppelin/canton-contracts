@@ -421,17 +421,22 @@ testOutsidePaymentMovesNoPrice = script do
 -- Exits
 -------------------------------------------------------
 
--- | Closing the deposit gate blocks no exit. The admin replaces the rules
--- with ones whose gate admits nobody. A depositor it admitted before opens
--- no new deposit, and still cancels the deposit it had pending, asks to
--- redeem every share, and is paid.
+-- | Closing the deposit gate blocks no exit. The vault's only rules name a
+-- gate, and the admin replaces them with rules whose gate admits nobody, so
+-- no rules of the vault stay active that would open a deposit around the
+-- closed gate. A depositor the gate admitted before opens no new deposit, on
+-- the new rules or on the archived ones, and still cancels the deposit it
+-- had pending, asks to redeem every share, and is paid.
 testClosingTheGateBlocksNoExit : Script ()
 testClosingTheGateBlocksNoExit = script do
   f@Fixture{..} <- setup
   ledger <- newEmptyLedger f
+  -- The gated rules take the place of the fixture's rules, which name no gate.
+  submit admin do archiveCmd vault
   open <- submit admin do createCmd AllowList with admin; claimedAdmin = admin; listed = [alice]
   gated <- submit admin do
     createCmd Vault with config; registries; depositGate = Some (toInterfaceContractId open)
+  query @Vault admin >>= \rules -> map fst rules === [gated]
   Some openShown <- queryDisclosure @AllowList admin open
   Some gatedShown <- queryDisclosure @Vault admin gated
   let shown = gatedShown :: openShown :: registryDisclosures
@@ -451,12 +456,19 @@ testClosingTheGateBlocksNoExit = script do
   Some closedShown <- queryDisclosure @AllowList admin closed
   Some shutShown <- queryDisclosure @Vault admin shut
   let shownNow = shutShown :: closedShown :: registryDisclosures
+  query @Vault admin >>= \rules -> map fst rules === [shut]
 
   submit alice do exerciseCmd pendingDeposit DepositRequest_Cancel with args = noArgs
   balance config.underlying alice >>= (=== (50.0, 0.0))
   free <- unlockedHoldings config.underlying alice
   submitMustFailWith eNotListed $ trySubmit (actAs alice <> discloseMany shownNow)
     (requestDepositCmd shut (depositTerms alice "d3" 50.0) free)
+  -- The archived rules open nothing either: the ungated ones, or the gated
+  -- ones with the gate that still lists the depositor.
+  forA_ [(vault, disclosures), (gated, shown)] $ \(archived, shownThen) ->
+    submitMustFail (actAs alice <> discloseMany shownThen)
+      (requestDepositCmd archived (depositTerms alice "d3" 50.0) free)
+  balance config.underlying alice >>= (=== (50.0, 0.0))
 
   shares <- unlockedHoldings config.share alice
   redeemCid <- submit (actAs alice <> discloseMany shownNow)

@@ -67,9 +67,11 @@ template DepositPermitRules with
 
     nonconsuming choice DepositPermitRules_Appoint : ContractId SAG.AuthorizationGrant
       -- ^ Appoint a validator: give it the grant that lets it enable
-      -- depositors for this vault, within an optional validity window. The
-      -- admin withdraws the appointment with the grant's own
-      -- `AuthorizationGrant_Revoke`.
+      -- depositors for this vault, within an optional validity window. Each
+      -- appointment is a grant of its own, so a validator appointed twice
+      -- holds two. The admin withdraws an appointment with the grant's own
+      -- `AuthorizationGrant_Revoke`, and withdraws a validator by revoking
+      -- every grant the validator holds for this vault and epoch.
       with
         validator : Party
         validFrom : Optional Time
@@ -125,8 +127,9 @@ template DepositPermitRules with
 -- the permit being read, and neither the amount nor the rest of the request.
 --
 -- A permit is tied to the grant it was made under. It admits nobody once
--- that grant is revoked, renounced, or expired, so withdrawing a validator's
--- appointment withdraws every party it enabled.
+-- that grant is revoked, renounced, or expired, so withdrawing an
+-- appointment withdraws every party enabled under it. A validator that holds
+-- another grant for the vault keeps the permits it made under that one.
 template DepositPermit with
     admin : Party
     validator : Party

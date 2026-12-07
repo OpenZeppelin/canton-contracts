@@ -54,11 +54,12 @@ The grant a validator holds is an `AuthorizationGrant` of
    permit for this vault and the validator's grant is still valid.
 5. **Withdraw access.** The validator removes one permit with
    `DepositPermit_Remove`, and the admin with `DepositPermit_Revoke`. The
-   admin withdraws a validator with the grant's `AuthorizationGrant_Revoke`,
-   and every permit that validator made stops admitting its party. A request
-   that shows a removed permit, or a permit made under a revoked grant, names
-   a contract that is no longer active. The ledger rejects it for that
-   reason, so the rejection carries none of this package's failure ids.
+   admin withdraws an appointment with the grant's
+   `AuthorizationGrant_Revoke`, and every permit made under that grant stops
+   admitting its party. A request that shows a removed permit, or a permit
+   made under a revoked grant, names a contract that is no longer active. The
+   ledger rejects it for that reason, so the rejection carries none of this
+   package's failure ids.
 
 Every choice on the rules is nonconsuming, so appointing, enabling, and
 checking never contend.
@@ -101,6 +102,12 @@ namespace identifies the key the party was created under.
 - A permit is tied to the grant it was made under. A validator that is
   appointed again after its grant was revoked must enable its parties again,
   because the earlier permits stay without effect.
+- Each appointment is a grant of its own, and the admin can appoint a
+  validator that already holds one. Revoking one grant leaves the
+  validator's other grants in effect, with the permits made under them.
+  Withdrawing a validator means revoking every grant it holds for the vault
+  and policy epoch. The admin signs every grant, so its own active contracts
+  list them, and it can revoke several in one transaction.
 - A validator can enable the same party more than once. Each permit admits
   the party until it is removed, so withdrawing a party means removing every
   permit it holds.
