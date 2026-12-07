@@ -12,6 +12,7 @@ import DA.Assert ((===))
 import DA.Foldable (forA_)
 import Daml.Script
 
+import Splice.Api.Token.HoldingV2 qualified as HoldingV2
 import Splice.Api.Token.AllocationV2 qualified as AllocationV2
 import Splice.TokenStandard.Utils (burnAccount)
 
@@ -563,3 +564,108 @@ testAdminArchivesTheRules = script do
   result <- settleBatch f ledger parity [open] []
   result.batch.state === VaultState with
     reserves = 100.0; totalShares = 100.0; price = parity; batch = 1
+
+-- Results
+-------------------------------------------------------
+
+-- | A request returns the requester's holdings the escrow left, and a cancel
+-- returns the holdings it released, so the requester names them in its next
+-- command without reading the ledger.
+testRequestAndCancelReturnTheHoldings : Script ()
+testRequestAndCancelReturnTheHoldings = script do
+  Fixture{..} <- setup
+  usd <- giveHolding config.underlying alice 120.0
+  shares <- giveHolding config.share alice 80.0
+  let asAlice = actAs alice <> discloseMany disclosures
+      amounts : [ContractId HoldingV2.Holding] -> Script [Decimal]
+      amounts holdingCids = do
+        held <- query @TestHolding alice
+        pure [ h.holding.amount | (cid, h) <- held, toInterfaceContractId cid `elem` holdingCids ]
+
+  deposit <- submit asAlice do
+    exerciseCmd vault Vault_RequestDeposit with
+      terms = depositTerms alice "d1" 100.0
+      inputHoldingCids = [usd]
+      requestedAt = t0
+      args = noArgs
+  amounts deposit.changeCids >>= (=== [20.0])
+  -- The change funds the requester's next request, and that one leaves none.
+  second <- submit asAlice do
+    exerciseCmd vault Vault_RequestDeposit with
+      terms = depositTerms alice "d2" 20.0
+      inputHoldingCids = deposit.changeCids
+      requestedAt = t0
+      args = noArgs
+  second.changeCids === []
+  released <- submit alice do
+    exerciseCmd deposit.requestCid DepositRequest_Cancel with args = noArgs
+  amounts released.holdingCids >>= (=== [100.0])
+
+  redeem <- submit asAlice do
+    exerciseCmd vault Vault_RequestRedeem with
+      terms = redeemTerms alice "r1" 50.0
+      inputHoldingCids = [shares]
+      requestedAt = t0
+      args = noArgs
+  amounts redeem.changeCids >>= (=== [30.0])
+  back <- submit alice do
+    exerciseCmd redeem.requestCid RedeemRequest_Cancel with args = noArgs
+  amounts back.holdingCids >>= (=== [50.0])
+
+-- Registries
+-------------------------------------------------------
+
+-- | A registry that replaces its factory contract stops the vault: no batch
+-- settles and no request opens. The ledger's signatories, all together and
+-- nobody else, name the new factory, and the ledger keeps everything else
+-- it records. A request opened before then settles, and requests open again
+-- once the admin has replaced the rules.
+testSignatoriesReplaceTheRegistries : Script ()
+testSignatoriesReplaceTheRegistries = script do
+  f@Fixture{..} <- setupSeparate
+  ledger <- newLedger f (stateOf 0.0 0.0 parity) parity 0.1
+  _ <- giveHolding config.underlying alice 150.0
+  open <- requestDeposit f alice (depositTerms alice "d1" 100.0)
+
+  -- The underlying's registry replaces its rules contract.
+  submit issuer do
+    archiveCmd (fromInterfaceContractId @TestRegistry registries.underlyingSettlementFactory)
+  replaced <- newRegistry issuer
+  Some replacedDisclosure <- queryDisclosure @TestRegistry issuer replaced
+  Some shareDisclosure <- queryDisclosure @TestRegistry shareAdmin
+    (fromInterfaceContractId registries.shareSettlementFactory)
+  let newRegistries = registries with
+        underlyingAllocationFactory = toInterfaceContractId replaced
+        underlyingSettlementFactory = toInterfaceContractId replaced
+  submitMustFailInactive (trySettleBatch f ledger parity [open] [])
+  rest <- unlockedHoldings config.underlying alice
+  submitMustFailInactive $ trySubmit (actAs alice <> discloseMany disclosures)
+    (requestDepositCmd vault (depositTerms alice "d2" 50.0) rest)
+
+  -- Anything short of every signatory is refused.
+  forA_ [[admin], [operator], [admin, shareAdmin], [admin, treasury], [shareAdmin, treasury]] $ \some ->
+    submitMustFailAuthorization $ trySubmit (actAs some) do
+      exerciseCmd ledger VaultLedger_SetRegistries with newRegistries
+  Some recorded <- queryContractId operator ledger
+  renamed <- submit (actAs (ledgerSignatories config)) do
+    exerciseCmd ledger VaultLedger_SetRegistries with newRegistries
+  queryContractId operator renamed >>= (=== Some (recorded with registries = newRegistries))
+
+  -- The request opened before the change settles on the ledger.
+  let g = f with
+        registries = newRegistries
+        registryDisclosures = [replacedDisclosure, shareDisclosure]
+  first <- settleBatch g renamed parity [open] []
+  first.batch.state === VaultState with
+    reserves = 100.0; totalShares = 100.0; price = parity; batch = 1
+
+  -- The admin replaces the rules, and requests open again.
+  submit admin do archiveCmd vault
+  newVault <- submit admin do
+    createCmd Vault with config; registries = newRegistries; depositGate = None
+  Some vaultDisclosure <- queryDisclosure @Vault admin newVault
+  let h = g with vault = newVault; disclosures = vaultDisclosure :: g.registryDisclosures
+  again <- requestDeposit h alice (depositTerms alice "d2" 50.0)
+  second <- settleBatch h first.ledgerCid parity [again] []
+  second.batch.state === VaultState with
+    reserves = 150.0; totalShares = 150.0; price = parity; batch = 2

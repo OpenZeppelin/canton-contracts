@@ -417,7 +417,7 @@ tryRequestDeposit
 tryRequestDeposit Fund{..} requester vaultArgs terms = do
   inputHoldingCids <- unlocked config.underlying requester
   trySubmit (actAs requester <> discloseMany (permitRulesShown :: grantShown :: vaultShown)) do
-    exerciseCmd vaultCid Vault_RequestDeposit with
+    (.requestCid) <$> exerciseCmd vaultCid Vault_RequestDeposit with
       terms
       inputHoldingCids
       requestedAt = t0
@@ -436,7 +436,7 @@ requestRedeem : Fund -> Party -> RedeemTerms -> Script (ContractId RedeemRequest
 requestRedeem Fund{..} requester terms = do
   inputHoldingCids <- unlocked config.share requester
   submit (actAs requester <> discloseMany vaultShown) do
-    exerciseCmd vaultCid Vault_RequestRedeem with
+    (.requestCid) <$> exerciseCmd vaultCid Vault_RequestRedeem with
       terms
       inputHoldingCids
       requestedAt = t0

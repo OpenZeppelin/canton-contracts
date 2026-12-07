@@ -20,7 +20,9 @@
 # The vault suites run on two participants: the sandbox's own, which the
 # scripts call `app`, and a second one they call `validator`, whose Ledger
 # API listens on OZ_VALIDATOR_LEDGER_PORT. An external ledger for these
-# suites provides both.
+# suites provides both. Their witness scripts name parties of `validator`,
+# so check_witnesses reads that participant's JSON Ledger API, on
+# OZ_VALIDATOR_JSON_API_PORT.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -45,6 +47,8 @@ java_version="$(java -version 2>&1 | sed -n '1s/.*version "\([0-9][0-9]*\).*/\1/
 
 SUITE="${OZ_SANDBOX_SUITE:-token}"
 PARTICIPANTS=1
+# The participant that hosts the parties the suite's witness scripts name.
+WITNESS_PARTICIPANT=app
 case "$SUITE" in
 token)
 	TEST_PKG="test/token-cip112-v1-test"
@@ -82,9 +86,12 @@ vault)
 		OpenZeppelin.AsyncVaultV1.Test.Sandbox:sandboxDepositAndRedeem
 		OpenZeppelin.AsyncVaultV1.Test.Sandbox:sandboxConcurrentRequests
 		OpenZeppelin.AsyncVaultV1.Test.Sandbox:sandboxFullBatch
+		OpenZeppelin.AsyncVaultV1.Test.Sandbox:sandboxRequesterWitnesses
+		# Moves the clock to every other script's deadlines: keep it last.
 		OpenZeppelin.AsyncVaultV1.Test.Sandbox:sandboxCancelRejectAndExpire
 	)
-	WITNESS_SCRIPTS=""
+	WITNESS_SCRIPTS="sandboxRequesterWitnesses"
+	WITNESS_PARTICIPANT=validator
 	;;
 vault-permits)
 	PARTICIPANTS=2
@@ -127,6 +134,11 @@ LEDGER_PORT="${OZ_LEDGER_PORT:-6865}"
 VALIDATOR_LEDGER_PORT="${OZ_VALIDATOR_LEDGER_PORT:-6875}"
 JSON_API_PORT="${OZ_JSON_API_PORT:-7575}"
 JSON_API="http://$LEDGER_HOST:$JSON_API_PORT"
+VALIDATOR_JSON_API_PORT="${OZ_VALIDATOR_JSON_API_PORT:-$((VALIDATOR_LEDGER_PORT - 1))}"
+WITNESS_JSON_API="$JSON_API"
+if [ "$WITNESS_PARTICIPANT" = validator ]; then
+	WITNESS_JSON_API="http://$LEDGER_HOST:$VALIDATOR_JSON_API_PORT"
+fi
 USE_EXTERNAL_LEDGER="${OZ_USE_EXTERNAL_LEDGER:-0}"
 # Only a suite with witness scripts reads the JSON Ledger API, so only its
 # sandbox gets `--json-api-port` and has that port checked and released.
@@ -221,7 +233,7 @@ else
 		cat > "$LOG_DIR/validator.conf" <<-EOF
 			canton.participants.validator {
 			  admin-api.port = $((VALIDATOR_LEDGER_PORT + 1))
-			  http-ledger-api.port = $((VALIDATOR_LEDGER_PORT - 1))
+			  http-ledger-api.port = $VALIDATOR_JSON_API_PORT
 			  ledger-api {
 			    port = $VALIDATOR_LEDGER_PORT
 			    user-management-service.enabled = true
@@ -256,7 +268,8 @@ else
 fi
 
 # Check a witness script's result against each listed party's own
-# transactions, read from the JSON Ledger API in ledger-effects shape. The
+# transactions, read in ledger-effects shape from the JSON Ledger API of the
+# participant that hosts the party. The
 # contracts in `witnessed` must all appear in the events of one transaction,
 # so a contract's earlier creation does not count. No contract in `hidden`
 # may appear anywhere in the party's transactions, choice arguments and
@@ -267,8 +280,8 @@ check_witnesses() {
 		printf 'check-sandbox: FAIL %s returned no Witnessing records\n' "$script" >&2
 		return 1
 	}
-	end="$(curl -fsS "$JSON_API/v2/state/ledger-end" | jq -er .offset)" || {
-		printf 'check-sandbox: FAIL cannot read the ledger end from %s\n' "$JSON_API" >&2
+	end="$(curl -fsS "$WITNESS_JSON_API/v2/state/ledger-end" | jq -er .offset)" || {
+		printf 'check-sandbox: FAIL cannot read the ledger end from %s\n' "$WITNESS_JSON_API" >&2
 		return 1
 	}
 	for i in $(seq 0 $((count - 1))); do
@@ -291,7 +304,7 @@ check_witnesses() {
 				},
 				transactionShape: "TRANSACTION_SHAPE_LEDGER_EFFECTS"
 			}}
-		}' | curl -fsS -X POST "$JSON_API/v2/updates" -H 'Content-Type: application/json' -d @- \
+		}' | curl -fsS -X POST "$WITNESS_JSON_API/v2/updates" -H 'Content-Type: application/json' -d @- \
 			> "$updates"; then
 			printf 'check-sandbox: FAIL cannot read the transactions of %s\n' "$party" >&2
 			status=1

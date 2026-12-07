@@ -31,6 +31,10 @@ under [`dars/vendor/`](../../../dars/vendor/).
   escrowed in an allocation of the Token Standard.
 - `VaultLedger_SettleBatchResult`: the ledger after a batch and what each
   request received.
+- `Vault_RequestDepositResult` and `Vault_RequestRedeemResult`: the request
+  that was opened and the requester's holdings the escrow left.
+- `DepositRequest_CancelResult` and `RedeemRequest_CancelResult`: the
+  requester's holdings a cancelled request released.
 - `ledgerSignatories`: the parties that sign a vault's ledger.
 
 Every choice body is a function of `openzeppelin-async-vault-utils` applied to
@@ -54,9 +58,11 @@ share instrument's admin and the custodian, the ledger has one signatory.
 - **Request.** A requester exercises `Vault_RequestDeposit` or
   `Vault_RequestRedeem` alone, with the `Vault` and the registries' allocation
   factories disclosed to it. The choice escrows the funds in the requester's
-  own holdings and creates the request. Both choices are nonconsuming and
-  read no price, so requests contend neither with each other nor with a
-  batch. A request spends only the requester's own holdings: the custodian's
+  own holdings and creates the request. It returns the request with the
+  requester's holdings the escrow left, which are the inputs it did not use
+  and the change it made. Both choices are nonconsuming and read no price,
+  so requests contend neither with each other nor with a batch. A request
+  spends only the requester's own holdings: the custodian's
   holdings are spent by `VaultLedger_SettleBatch` alone, so no requester
   contends on the pool.
 - **Decide who may deposit.** A `Vault` with a `depositGate` asks that
@@ -79,7 +85,8 @@ share instrument's admin and the custodian, the ledger has one signatory.
 - **End a request without settling it.** The requester cancels with
   `DepositRequest_Cancel` or `RedeemRequest_Cancel`, and the operator rejects
   with `DepositRequest_Reject` or `RedeemRequest_Reject`. Either releases the
-  escrow to the requester in the same transaction. From a request's deadline
+  escrow to the requester in the same transaction, and a cancel returns the
+  released holdings. From a request's deadline
   on, the operator drops it with `DepositRequest_Expire` or
   `RedeemRequest_Expire`, which releases nothing: the requester withdraws the
   allocations on their registries.
@@ -101,6 +108,11 @@ share instrument's admin and the custodian, the ledger has one signatory.
   The band stays where the admin put it, whatever prices batches settle at.
   With a `maxDeviation` of zero the operator settles at the reference price
   only, and the admin decides every price by moving the reference.
+- **Follow a registry.** When a registry replaces a factory contract, all the
+  ledger's signatories together exercise `VaultLedger_SetRegistries` with the
+  new contract ids, and the ledger keeps everything else it records. The
+  admin archives the `Vault` and creates another that names the same
+  registries. Requests already open settle on the ledger afterwards.
 
 Every choice that changes the ledger consumes it and creates its successor,
 so the ledger has one writer at a time. A batch built on a ledger that has
@@ -109,7 +121,13 @@ since been replaced fails and is submitted again.
 Visibility:
 
 - A requester sees its own requests and what each was filled with. It sees
-  no other requester's request and not the ledger.
+  no other requester's request contract and not the ledger. Each registry
+  decides what it sees of the other requests of its batch: a registry whose
+  `settlementFactory_settleBatchExtraObservers` returns the legs' account
+  parties shows every requester the account, the label, and the amount of
+  every request in the batch. A registry that returns no extra observers,
+  as `TokenRules` of `openzeppelin-token-cip112-v1` does, shows a requester
+  nothing of the others.
 - The operator observes the rules, every request, and the ledger.
 - A wallet that shows the vault's reserves or its last price receives the
   `VaultLedger` by explicit disclosure from one of its signatories.
@@ -147,8 +165,16 @@ Visibility:
 - No contract is the one `Vault` or the one `VaultLedger` of a vault id. The
   admin can create several of either, so a requester or a wallet takes the
   contracts to use from the admin.
-- `Vault` and `VaultLedger` each name the registries. A ledger whose
-  registries are not the ones the requests were made on settles no batch.
+- `Vault` and `VaultLedger` each name the registries by the contract ids of
+  their factories. A ledger whose registries are not the ones the requests
+  were made on settles no batch. A registry that replaces a factory contract
+  stops the vault. No request opens and no batch settles until the admin
+  replaces the `Vault` and the ledger's signatories exercise
+  `VaultLedger_SetRegistries`. Requests already open keep their allocations.
+- `VaultLedger_SetRegistries` takes all the ledger's signatories in one
+  submission, because a batch exercises the registries with their authority.
+  Nothing in the package collects their authority when no single participant
+  can submit for all of them.
 - A request is opened with the requester's authority on the allocation
   factories the `Vault` names. A requester checks that they are the ones the
   instruments' registries publish before submitting.
@@ -197,6 +223,13 @@ Visibility:
   again.
 - A request that its requester cancels, or the operator rejects, while a
   batch that names it is on its way fails that batch.
+- The requester's account parties sign a request and its allocations, so
+  their participant confirms the batch that settles it. While that
+  participant does not confirm, every batch that names the request fails,
+  and so do `DepositRequest_Reject`, `DepositRequest_Expire`,
+  `DepositRequest_Fill`, and their redemption counterparts. The operator
+  leaves the request out of its batches until the participant confirms
+  again.
 - Nothing bounds how many requests a party has open, how often it opens
   one, or how small a request is. A gate can refuse a deposit by its amount;
   no gate is asked about redemptions.

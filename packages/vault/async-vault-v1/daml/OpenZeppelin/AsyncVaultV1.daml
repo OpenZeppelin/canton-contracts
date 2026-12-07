@@ -33,6 +33,24 @@ import OpenZeppelin.AsyncVault.Utils.Settlement
 -- Rules
 -------------------------------------------------------
 
+-- | What `Vault_RequestDeposit` returns.
+data Vault_RequestDepositResult = Vault_RequestDepositResult with
+    requestCid : ContractId DepositRequest
+      -- ^ The request that was opened.
+    changeCids : [ContractId HoldingV2.Holding]
+      -- ^ The requester's holdings the registries handed back: the inputs
+      -- the escrow did not use and the change it made.
+  deriving (Eq, Show)
+
+-- | What `Vault_RequestRedeem` returns.
+data Vault_RequestRedeemResult = Vault_RequestRedeemResult with
+    requestCid : ContractId RedeemRequest
+      -- ^ The request that was opened.
+    changeCids : [ContractId HoldingV2.Holding]
+      -- ^ The requester's holdings the registries handed back: the inputs
+      -- the escrow did not use and the change it made.
+  deriving (Eq, Show)
+
 -- | A vault's rules: its identity and the registries its requests are made
 -- on. The admin signs alone and the operator observes. Requesters receive
 -- the contract by explicit disclosure, together with the allocation
@@ -53,7 +71,8 @@ import OpenZeppelin.AsyncVault.Utils.Settlement
 -- requests.
 --
 -- The contract has no choice that changes it. The admin replaces it by
--- archiving it and creating another. A request records the `config` it was
+-- archiving it and creating another, which is also how it follows a registry
+-- that replaced a factory contract. A request records the `config` it was
 -- opened under and settles on a ledger with that `config` only, so requests
 -- already open are unaffected when the new contract has the same `config`,
 -- and settle nowhere when it has another: their requesters cancel them and
@@ -74,10 +93,11 @@ template Vault with
     observer config.operator
     ensure isValidVaultConfig config
 
-    nonconsuming choice Vault_RequestDeposit : ContractId DepositRequest
+    nonconsuming choice Vault_RequestDeposit : Vault_RequestDepositResult
       -- ^ Open a deposit request: escrow the assets in the requester's own
       -- holdings and record the terms. The requester's account parties
-      -- submit alone. Fails as `requestDepositImpl` does, with `eForeignGate`
+      -- submit alone. Returns the request and the requester's holdings the
+      -- escrow left. Fails as `requestDepositImpl` does, with `eForeignGate`
       -- when the gate does not answer to the vault's admin, and with
       -- whatever the gate fails with when it refuses.
       with
@@ -93,14 +113,16 @@ template Vault with
               authorizeDeposit = \requested vaultArgs ->
                 forA_ depositGate $ \gateCid ->
                   checkDepositGate config gateCid requested vaultArgs
-        requestDepositImpl config registries policy
+        (requestCid, changeCids) <- requestDepositImpl config registries policy
           (\state -> create DepositRequest with state)
           terms inputHoldingCids requestedAt args
+        pure Vault_RequestDepositResult with requestCid; changeCids
 
-    nonconsuming choice Vault_RequestRedeem : ContractId RedeemRequest
+    nonconsuming choice Vault_RequestRedeem : Vault_RequestRedeemResult
       -- ^ Open a redemption request: escrow the shares in the requester's
       -- own holdings and record the terms. The requester's account parties
-      -- submit alone. Fails as `requestRedeemImpl` does.
+      -- submit alone. Returns the request and the requester's holdings the
+      -- escrow left. Fails as `requestRedeemImpl` does.
       with
         terms : RedeemTerms
         inputHoldingCids : [ContractId HoldingV2.Holding]
@@ -110,9 +132,10 @@ template Vault with
         args : RequestArgs
       controller requesterParties terms.requester
       do
-        requestRedeemImpl config registries
+        (requestCid, changeCids) <- requestRedeemImpl config registries
           (\state -> create RedeemRequest with state)
           terms inputHoldingCids requestedAt args
+        pure Vault_RequestRedeemResult with requestCid; changeCids
 
 -- Ledger
 -------------------------------------------------------
@@ -168,8 +191,10 @@ template VaultLedger with
     config : VaultConfig
     registries : VaultRegistries
       -- ^ The registries a batch allocates the vault's own sides on and
-      -- settles through. They must be the ones the vault's requests were
-      -- made on, or no batch settles.
+      -- settles through, named by the contract ids of their factories. They
+      -- must be the ones the vault's requests were made on, or no batch
+      -- settles. A batch exercises them with the authority of the ledger's
+      -- signatories, so the signatories choose them together.
     state : VaultState
     referencePrice : SharePrice
       -- ^ The middle of the band a batch's price is held to.
@@ -297,6 +322,17 @@ template VaultLedger with
       do
         create this with maxBatchSize = newMaxBatchSize
 
+    choice VaultLedger_SetRegistries : ContractId VaultLedger
+      -- ^ Name other registries, for example after a registry replaced a
+      -- factory contract. Everything else the ledger records is unchanged.
+      -- All the ledger's signatories exercise it together, because a batch
+      -- exercises the registries with their authority.
+      with
+        newRegistries : VaultRegistries
+      controller ledgerSignatories config
+      do
+        create this with registries = newRegistries
+
 -- | The signatories of a vault's ledger: its admin, the share instrument's
 -- admin, and the custodian's account parties, each once.
 ledgerSignatories : VaultConfig -> [Party]
@@ -306,6 +342,18 @@ ledgerSignatories config =
 -- Requests
 -------------------------------------------------------
 
+-- | What `DepositRequest_Cancel` returns.
+data DepositRequest_CancelResult = DepositRequest_CancelResult with
+    holdingCids : [ContractId HoldingV2.Holding]
+      -- ^ The requester's holdings the registries report as released.
+  deriving (Eq, Show)
+
+-- | What `RedeemRequest_Cancel` returns.
+data RedeemRequest_CancelResult = RedeemRequest_CancelResult with
+    holdingCids : [ContractId HoldingV2.Holding]
+      -- ^ The requester's holdings the registries report as released.
+  deriving (Eq, Show)
+
 -- | A pending deposit request. The vault's admin and the requester's account
 -- parties sign, so neither side creates or removes a request alone, and the
 -- operator observes so that it can settle or reject it.
@@ -314,8 +362,10 @@ ledgerSignatories config =
 -- holdings by the escrow allocation the request names, and released by the
 -- choices below or by the requester on the allocation's registry.
 --
--- The requester sees its own request and what it was filled with, and
--- nothing of the other requests of its batch.
+-- The requester sees its own request and what it was filled with. Each
+-- registry decides what it sees of the other requests of its batch. A
+-- registry whose `settlementFactory_settleBatchExtraObservers` returns the
+-- legs' account parties shows every requester the whole batch.
 --
 -- The request records the vault's whole `config`. A ledger settles it only
 -- under that `config`, which is what holds the fill to the share instrument
@@ -327,13 +377,15 @@ template DepositRequest with
     observer state.config.operator
     ensure isValidDepositRequestState state
 
-    choice DepositRequest_Cancel : ()
-      -- ^ Cancel the request and release the escrowed assets at once. Fails
-      -- as `cancelDepositImpl` does.
+    choice DepositRequest_Cancel : DepositRequest_CancelResult
+      -- ^ Cancel the request and release the escrowed assets at once.
+      -- Returns the released holdings. Fails as `cancelDepositImpl` does.
       with
         args : RequestArgs
       controller requesterParties state.terms.requester
-      do cancelDepositImpl state args
+      do
+        holdingCids <- cancelDepositImpl state args
+        pure DepositRequest_CancelResult with holdingCids
 
     choice DepositRequest_Reject : ()
       -- ^ Reject the request and release the escrowed assets to the
@@ -371,13 +423,15 @@ template RedeemRequest with
     observer state.config.operator
     ensure isValidRedeemRequestState state
 
-    choice RedeemRequest_Cancel : ()
-      -- ^ Cancel the request and release the escrowed shares at once. Fails
-      -- as `cancelRedeemImpl` does.
+    choice RedeemRequest_Cancel : RedeemRequest_CancelResult
+      -- ^ Cancel the request and release the escrowed shares at once.
+      -- Returns the released holdings. Fails as `cancelRedeemImpl` does.
       with
         args : RequestArgs
       controller requesterParties state.terms.requester
-      do cancelRedeemImpl state args
+      do
+        holdingCids <- cancelRedeemImpl state args
+        pure RedeemRequest_CancelResult with holdingCids
 
     choice RedeemRequest_Reject : ()
       -- ^ Reject the request and release the escrowed shares to the

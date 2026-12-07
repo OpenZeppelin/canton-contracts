@@ -321,7 +321,7 @@ tryRequestDeposit
 tryRequestDeposit App{..} requester terms = do
   inputHoldingCids <- unlocked config.underlying requester
   trySubmit (actAs requester <> discloseMany poolShown) do
-    exerciseCmd poolCid Pool_RequestDeposit with
+    (.requestCid) <$> exerciseCmd poolCid Pool_RequestDeposit with
       terms; inputHoldingCids; requestedAt = t0; args = noArgs
 
 requestDeposit : App -> Party -> DepositTerms -> Script (ContractId PoolDepositRequest)
@@ -333,7 +333,7 @@ requestRedeem : App -> Party -> RedeemTerms -> Script (ContractId PoolRedeemRequ
 requestRedeem App{..} requester terms = do
   inputHoldingCids <- unlocked config.share requester
   submit (actAs requester <> discloseMany poolShown) do
-    exerciseCmd poolCid Pool_RequestRedeem with
+    (.requestCid) <$> exerciseCmd poolCid Pool_RequestRedeem with
       terms; inputHoldingCids; requestedAt = t0; args = noArgs
 
 -- Operator

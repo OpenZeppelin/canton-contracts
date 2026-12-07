@@ -84,7 +84,9 @@ Each record names a `party`, the contracts it must have `witnessed`, and the
 contracts that must stay `hidden` from it. List the script under `SCRIPTS`
 and `WITNESS_SCRIPTS` for its suite in `scripts/check-sandbox.sh`. The gate
 then reads each `party`'s transactions from the JSON Ledger API and checks
-both lists. These checks need `curl` and `jq`.
+both lists. A vault suite's witness script names requesters, so the gate
+reads them from the participant that hosts the requesters. These checks need
+`curl` and `jq`.
 
 ## Choosing the right repository
 

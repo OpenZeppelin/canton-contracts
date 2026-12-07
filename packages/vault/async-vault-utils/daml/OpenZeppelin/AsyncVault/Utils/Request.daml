@@ -205,7 +205,9 @@ isValidRedeemRequestState state = isRight (checkRedeemTerms state.terms)
 -- the vault's custodian, so the executors cannot send it anywhere else. The
 -- receipt reserves nothing and lets the executors name the shares the
 -- requester receives. Neither is committed, so the requester can withdraw at
--- any time. It then creates the request through `createRequest`.
+-- any time. It then creates the request through `createRequest`, and returns
+-- it with the holdings the registries hand back to the requester: the inputs
+-- the escrow did not use and the change it made.
 --
 -- The factories are exercised with the authority of the choice's contract
 -- and of the requester, so they come from `VaultRegistries`, which the
@@ -217,24 +219,26 @@ isValidRedeemRequestState state = isRight (checkRedeemTerms state.terms)
 -- the same transaction.
 requestDepositImpl
   : VaultConfig -> VaultRegistries -> VaultPolicy -> (DepositRequestState -> Update request)
-  -> DepositTerms -> [ContractId HoldingV2.Holding] -> Time -> RequestArgs -> Update request
+  -> DepositTerms -> [ContractId HoldingV2.Holding] -> Time -> RequestArgs
+  -> Update (request, [ContractId HoldingV2.Holding])
 requestDepositImpl config registries policy createRequest terms inputHoldingCids requestedAt args = do
   requireRight (checkDepositTerms terms)
   when (terms.requester == config.custodian) (failWithStatus eInvalidRequester)
   policy.authorizeDeposit terms args.vault
   let settlement = vaultSettlement config
       actors = requesterParties terms.requester
-  escrowCid <- allocate registries.underlyingAllocationFactory settlement
+  (escrowCid, escrowChange) <- allocateWithChange registries.underlyingAllocationFactory settlement
     (escrowSpec config.underlying.admin terms.requester (depositEscrowLeg config terms) terms.deadline)
     inputHoldingCids requestedAt actors args.underlying
-  receiptCid <- allocate registries.shareAllocationFactory settlement
+  (receiptCid, receiptChange) <- allocateWithChange registries.shareAllocationFactory settlement
     (receiptSpec config.share.admin terms.requester terms.deadline)
     [] requestedAt actors args.share
-  createRequest DepositRequestState with
+  request <- createRequest DepositRequestState with
     config
     terms
     escrowCid
     receiptCid
+  pure (request, escrowChange <> receiptChange)
 
 -- | Body of a choice that opens a redemption request, controlled by
 -- `requesterParties terms.requester`.
@@ -242,7 +246,8 @@ requestDepositImpl config registries policy createRequest terms inputHoldingCids
 -- It mirrors `requestDepositImpl`: the escrow locks the shares and authorizes
 -- one leg only, to the share instrument's burn account, and the receipt lets
 -- the executors name the underlying the requester is paid. No policy
--- operation runs, so a holder can always ask to redeem.
+-- operation runs, so a holder can always ask to redeem. It returns what
+-- `requestDepositImpl` does, for the shares.
 --
 -- Fails with the status `checkRedeemTerms` returns, with `eInvalidRequester`
 -- when the requester is the vault's custodian, and with
@@ -250,47 +255,53 @@ requestDepositImpl config registries policy createRequest terms inputHoldingCids
 -- the same transaction.
 requestRedeemImpl
   : VaultConfig -> VaultRegistries -> (RedeemRequestState -> Update request)
-  -> RedeemTerms -> [ContractId HoldingV2.Holding] -> Time -> RequestArgs -> Update request
+  -> RedeemTerms -> [ContractId HoldingV2.Holding] -> Time -> RequestArgs
+  -> Update (request, [ContractId HoldingV2.Holding])
 requestRedeemImpl config registries createRequest terms inputHoldingCids requestedAt args = do
   requireRight (checkRedeemTerms terms)
   when (terms.requester == config.custodian) (failWithStatus eInvalidRequester)
   let settlement = vaultSettlement config
       actors = requesterParties terms.requester
-  escrowCid <- allocate registries.shareAllocationFactory settlement
+  (escrowCid, escrowChange) <- allocateWithChange registries.shareAllocationFactory settlement
     (escrowSpec config.share.admin terms.requester (redeemEscrowLeg config terms) terms.deadline)
     inputHoldingCids requestedAt actors args.share
-  receiptCid <- allocate registries.underlyingAllocationFactory settlement
+  (receiptCid, receiptChange) <- allocateWithChange registries.underlyingAllocationFactory settlement
     (receiptSpec config.underlying.admin terms.requester terms.deadline)
     [] requestedAt actors args.underlying
-  createRequest RedeemRequestState with
+  request <- createRequest RedeemRequestState with
     config
     terms
     escrowCid
     receiptCid
+  pure (request, escrowChange <> receiptChange)
 
 -- | Body of a consuming choice that cancels a deposit request, controlled by
 -- `requesterParties state.terms.requester`. It withdraws both allocations
 -- with the requester's authority, which releases the escrowed assets at
--- once.
+-- once, and returns the requester's holdings the registries report as
+-- released.
 --
 -- It fails when either allocation is no longer active, for example after the
 -- requester withdrew it on the registry directly. Such a request is removed
 -- after its deadline with `expireRequestImpl`.
-cancelDepositImpl : DepositRequestState -> RequestArgs -> Update ()
+cancelDepositImpl : DepositRequestState -> RequestArgs -> Update [ContractId HoldingV2.Holding]
 cancelDepositImpl state args = do
   let actors = requesterParties state.terms.requester
-  withdraw state.escrowCid actors args.underlying
-  withdraw state.receiptCid actors args.share
+  escrowed <- withdraw state.escrowCid actors args.underlying
+  reserved <- withdraw state.receiptCid actors args.share
+  pure (escrowed <> reserved)
 
 -- | Body of a consuming choice that cancels a redemption request, controlled
 -- by `requesterParties state.terms.requester`. It withdraws both allocations
 -- with the requester's authority, which releases the escrowed shares at
--- once. It fails as `cancelDepositImpl` does.
-cancelRedeemImpl : RedeemRequestState -> RequestArgs -> Update ()
+-- once, and returns the requester's holdings the registries report as
+-- released. It fails as `cancelDepositImpl` does.
+cancelRedeemImpl : RedeemRequestState -> RequestArgs -> Update [ContractId HoldingV2.Holding]
 cancelRedeemImpl state args = do
   let actors = requesterParties state.terms.requester
-  withdraw state.escrowCid actors args.share
-  withdraw state.receiptCid actors args.underlying
+  escrowed <- withdraw state.escrowCid actors args.share
+  reserved <- withdraw state.receiptCid actors args.underlying
+  pure (escrowed <> reserved)
 
 -- | Body of a consuming choice by which the vault rejects a deposit request
 -- before it settles. It cancels both allocations with the authority of the
@@ -453,11 +464,16 @@ allocateWithChange factory settlement allocation inputHoldingCids requestedAt ac
       pure (cid, concatMap snd (TextMap.toList result.authorizerChangeCids))
     _ -> failWithStatus eAllocationIncomplete
 
-withdraw : ContractId AllocationV2.Allocation -> [Party] -> ExtraArgs -> Update ()
+-- | Withdraw an allocation, and return the authorizer's holdings the
+-- registry reports as released.
+withdraw
+  : ContractId AllocationV2.Allocation -> [Party] -> ExtraArgs
+  -> Update [ContractId HoldingV2.Holding]
 withdraw allocationCid actors extraArgs = do
   result <- exercise allocationCid AllocationV2.Allocation_Withdraw with actors; extraArgs
   case result.output of
-    AllocationV2.AllocationResult_Withdrawn -> pure ()
+    AllocationV2.AllocationResult_Withdrawn ->
+      pure (concatMap snd (TextMap.toList result.authorizerHoldingCids))
     _ -> failWithStatus eAllocationIncomplete
 
 cancel : ContractId AllocationV2.Allocation -> [Party] -> ExtraArgs -> Update ()

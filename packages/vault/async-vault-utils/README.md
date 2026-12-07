@@ -59,9 +59,12 @@ types. It calls registries through the Token Standard V2 interface DARs under
 
 - `requestDepositImpl` and `requestRedeemImpl`: the bodies of the choices that
   open a request. Each makes the request's two allocations and creates the
-  request through a constructor the caller passes.
+  request through a constructor the caller passes. It returns the request
+  with the requester's holdings the registries hand back: the inputs the
+  escrow did not use and the change it made.
 - `cancelDepositImpl` and `cancelRedeemImpl`: the bodies of the choices by
-  which a requester cancels and gets the escrow back.
+  which a requester cancels and gets the escrow back. Each returns the
+  requester's holdings the registries report as released.
 - `rejectDepositImpl` and `rejectRedeemImpl`: the bodies of the choices by
   which the vault rejects a request and returns the escrow.
 - `expireRequestImpl`: the body of a choice that drops a request from its

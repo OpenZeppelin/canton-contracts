@@ -260,7 +260,8 @@ testDepositorCannotBuyAtAnOldPrice = script do
   recorded <- recordReserves f ledger
   ledgerState f recorded >>= (=== stateOf 1050.0 1000.0 parity)
   submitMustFailWith eBelowMinimum (trySettleBatch f recorded grown [atTheOldPrice] [])
-  submit bob do exerciseCmd atTheOldPrice DepositRequest_Cancel with args = noArgs
+  _ <- submit bob do exerciseCmd atTheOldPrice DepositRequest_Cancel with args = noArgs
+  pure ()
 
   -- 1000 units at 1.05 a share are 952.3809523809 shares.
   atTheBatchPrice <- requestDeposit f bob (depositTerms bob "d2" 1000.0)
@@ -488,7 +489,8 @@ testAnExitNeedsTheRulesAndTheOperator = script do
   rest <- unlockedHoldings config.share alice
   second <- submit (actAs alice <> discloseMany disclosures)
     (requestRedeemCmd vault (redeemTerms alice "r2" 40.0) rest)
-  submit alice do exerciseCmd second RedeemRequest_Cancel with args = noArgs
+  _ <- submit alice do exerciseCmd second RedeemRequest_Cancel with args = noArgs
+  pure ()
 
   -- The same request, shown the same contracts, after the rules are
   -- archived.

@@ -228,7 +228,7 @@ template TestVault with
     signatory config.admin
     observer config.operator
 
-    nonconsuming choice TestVault_RequestDeposit : ContractId TestDepositRequest
+    nonconsuming choice TestVault_RequestDeposit : (ContractId TestDepositRequest, [ContractId HoldingV2.Holding])
       with
         terms : DepositTerms
         inputHoldingCids : [ContractId HoldingV2.Holding]
@@ -246,7 +246,7 @@ template TestVault with
           (\state -> create TestDepositRequest with state)
           terms inputHoldingCids requestedAt args
 
-    nonconsuming choice TestVault_RequestRedeem : ContractId TestRedeemRequest
+    nonconsuming choice TestVault_RequestRedeem : (ContractId TestRedeemRequest, [ContractId HoldingV2.Holding])
       with
         terms : RedeemTerms
         inputHoldingCids : [ContractId HoldingV2.Holding]
@@ -265,7 +265,7 @@ template TestDepositRequest with
     observer state.config.operator
     ensure isValidDepositRequestState state
 
-    choice TestDepositRequest_Cancel : ()
+    choice TestDepositRequest_Cancel : [ContractId HoldingV2.Holding]
       with
         args : RequestArgs
       controller requesterParties state.terms.requester
@@ -296,7 +296,7 @@ template TestRedeemRequest with
     observer state.config.operator
     ensure isValidRedeemRequestState state
 
-    choice TestRedeemRequest_Cancel : ()
+    choice TestRedeemRequest_Cancel : [ContractId HoldingV2.Holding]
       with
         args : RequestArgs
       controller requesterParties state.terms.requester
@@ -529,13 +529,13 @@ requestDepositCmd
   : Fixture -> DepositTerms -> [ContractId HoldingV2.Holding] -> RequestArgs
   -> Commands (ContractId TestDepositRequest)
 requestDepositCmd Fixture{..} terms inputHoldingCids args =
-  exerciseCmd vault TestVault_RequestDeposit with terms; inputHoldingCids; requestedAt = t0; args
+  fst <$> exerciseCmd vault TestVault_RequestDeposit with terms; inputHoldingCids; requestedAt = t0; args
 
 requestRedeemCmd
   : Fixture -> RedeemTerms -> [ContractId HoldingV2.Holding] -> RequestArgs
   -> Commands (ContractId TestRedeemRequest)
 requestRedeemCmd Fixture{..} terms inputHoldingCids args =
-  exerciseCmd vault TestVault_RequestRedeem with terms; inputHoldingCids; requestedAt = t0; args
+  fst <$> exerciseCmd vault TestVault_RequestRedeem with terms; inputHoldingCids; requestedAt = t0; args
 
 -- | Open a deposit request as its requester, alone.
 requestDeposit : Fixture -> Party -> DepositTerms -> Script (ContractId TestDepositRequest)

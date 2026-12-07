@@ -10,6 +10,7 @@ import DA.Assert ((===))
 import DA.Fail (FailureCategory (..), FailureStatus (..))
 import DA.Foldable (forA_)
 import DA.List (sort)
+import DA.Time (addRelTime, minutes)
 import DA.TextMap qualified as TextMap
 import Daml.Script
 
@@ -232,7 +233,7 @@ testBatchRefusesForeignRequests = script do
       ticket = None
   Some otherDisclosure <- queryDisclosure @TestVault admin otherVault
   foreignCid <- submit (actAs alice <> discloseMany (otherDisclosure :: disclosures)) do
-    exerciseCmd otherVault TestVault_RequestDeposit with
+    fst <$> exerciseCmd otherVault TestVault_RequestDeposit with
       terms = depositTerms alice "d1" 100.0
       inputHoldingCids = usd
       requestedAt = t0
@@ -250,6 +251,25 @@ testBatchRefusesExpiredRequests = script do
   setTime t2
   submitMustFailWith eRequestExpired (trySettleBatch f state parity [cid] [])
   balance config.underlying alice >>= (=== (20.0, 100.0))
+
+-- | A request past its deadline fails a batch that also holds a live
+-- request, wherever it sits in the batch. The live request settles once the
+-- expired one is left out.
+testBatchRefusesAnExpiredRequestAmongLiveOnes : Script ()
+testBatchRefusesAnExpiredRequestAmongLiveOnes = script do
+  f@Fixture{..} <- setup
+  state <- newState f emptyState
+  _ <- giveHolding config.underlying alice 100.0
+  _ <- giveHolding config.underlying bob 100.0
+  expired <- requestDeposit f alice (depositTerms alice "d1" 100.0)
+  live <- requestDeposit f bob
+    ((depositTerms bob "d1" 100.0) with deadline = t2 `addRelTime` minutes 10)
+  setTime t2
+  submitMustFailWith eRequestExpired (trySettleBatch f state parity [expired, live] [])
+  submitMustFailWith eRequestExpired (trySettleBatch f state parity [live, expired] [])
+  _ <- settleBatch f state parity [live] []
+  balance config.underlying alice >>= (=== (0.0, 100.0))
+  balance config.underlying bob >>= (=== (0.0, 0.0))
 
 -- | One request that cannot be filled fails the whole batch, and nothing
 -- moves. The rest settle once it is left out.

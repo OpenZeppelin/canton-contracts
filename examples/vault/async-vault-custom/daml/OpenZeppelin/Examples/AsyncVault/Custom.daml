@@ -30,6 +30,27 @@ import OpenZeppelin.AsyncVault.Utils.Settlement
 -- Rules
 -------------------------------------------------------
 
+-- | What `Pool_RequestDeposit` returns. A choice's result is a record, so
+-- that a later version of the package can add to it.
+data Pool_RequestDepositResult = Pool_RequestDepositResult with
+    requestCid : ContractId PoolDepositRequest
+    changeCids : [ContractId HoldingV2.Holding]
+      -- ^ The lender's holdings the registries handed back: the inputs the
+      -- escrow did not use and the change it made.
+  deriving (Eq, Show)
+
+-- | What `Pool_RequestRedeem` returns.
+data Pool_RequestRedeemResult = Pool_RequestRedeemResult with
+    requestCid : ContractId PoolRedeemRequest
+    changeCids : [ContractId HoldingV2.Holding]
+  deriving (Eq, Show)
+
+-- | What the two cancel choices return: the lender's holdings the registries
+-- report as released.
+data PoolRequest_CancelResult = PoolRequest_CancelResult with
+    holdingCids : [ContractId HoldingV2.Holding]
+  deriving (Eq, Show)
+
 -- | The pool's rules: its identity, the registries its requests are made on,
 -- and the smallest deposit it takes. The admin signs alone and the operator
 -- observes. Lenders receive the contract by explicit disclosure, together
@@ -48,7 +69,7 @@ template Pool with
     observer config.operator
     ensure isValidVaultConfig config && minDeposit >= 0.0
 
-    nonconsuming choice Pool_RequestDeposit : ContractId PoolDepositRequest
+    nonconsuming choice Pool_RequestDeposit : Pool_RequestDepositResult
       -- ^ Open a deposit request, as the lender, alone. Fails with
       -- `eDepositTooSmall` below `minDeposit`, and otherwise as
       -- `requestDepositImpl` does.
@@ -64,11 +85,12 @@ template Pool with
         let policy = defaultVaultPolicy with
               authorizeDeposit = \requested _ ->
                 when (requested.assets < minDeposit) (failWithStatus eDepositTooSmall)
-        requestDepositImpl config registries policy
+        (requestCid, changeCids) <- requestDepositImpl config registries policy
           (\state -> create PoolDepositRequest with state)
           terms inputHoldingCids requestedAt args
+        pure Pool_RequestDepositResult with requestCid; changeCids
 
-    nonconsuming choice Pool_RequestRedeem : ContractId PoolRedeemRequest
+    nonconsuming choice Pool_RequestRedeem : Pool_RequestRedeemResult
       -- ^ Open a redemption request, as the lender, alone. No rule of the
       -- pool is asked, so a lender can always ask to redeem.
       with
@@ -78,9 +100,10 @@ template Pool with
         args : RequestArgs
       controller requesterParties terms.requester
       do
-        requestRedeemImpl config registries
+        (requestCid, changeCids) <- requestRedeemImpl config registries
           (\state -> create PoolRedeemRequest with state)
           terms inputHoldingCids requestedAt args
+        pure Pool_RequestRedeemResult with requestCid; changeCids
 
 -- Ledger
 -------------------------------------------------------
@@ -201,12 +224,12 @@ template PoolDepositRequest with
     observer state.config.operator
     ensure isValidDepositRequestState state
 
-    choice PoolDepositRequest_Cancel : ()
+    choice PoolDepositRequest_Cancel : PoolRequest_CancelResult
       -- ^ Cancel the request and release the escrowed assets at once.
       with
         args : RequestArgs
       controller requesterParties state.terms.requester
-      do cancelDepositImpl state args
+      do PoolRequest_CancelResult <$> cancelDepositImpl state args
 
     choice PoolDepositRequest_Reject : ()
       -- ^ Reject the request and release the escrowed assets to the lender
@@ -240,12 +263,12 @@ template PoolRedeemRequest with
     observer state.config.operator
     ensure isValidRedeemRequestState state
 
-    choice PoolRedeemRequest_Cancel : ()
+    choice PoolRedeemRequest_Cancel : PoolRequest_CancelResult
       -- ^ Cancel the request and release the escrowed shares at once.
       with
         args : RequestArgs
       controller requesterParties state.terms.requester
-      do cancelRedeemImpl state args
+      do PoolRequest_CancelResult <$> cancelRedeemImpl state args
 
     choice PoolRedeemRequest_Reject : ()
       -- ^ Reject the request and release the escrowed shares to the lender

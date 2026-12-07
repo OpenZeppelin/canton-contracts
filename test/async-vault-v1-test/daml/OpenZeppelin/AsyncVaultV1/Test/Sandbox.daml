@@ -1,7 +1,8 @@
 -- | Sandbox validation for the vault templates: a deposit and a redemption
 -- with every role held by its own party, requests opened at the same time as
 -- each other and as a batch, a batch of the largest size the ledger allows,
--- and the three ways a request ends without settling.
+-- what a requester's participant is shown of a batch, and the three ways a
+-- request ends without settling.
 -- `scripts/check-sandbox.sh` runs each script over gRPC against a static-time
 -- Canton sandbox with two participants: one hosts the vault's parties and
 -- the registries, and the other hosts the requesters. The same scripts also
@@ -244,6 +245,68 @@ sandboxFullBatch = script do
     holds config.share requester (100.0, 0.0)
   holds config.underlying treasury (1660.0, 0.0)
   query @DepositRequest operator >>= \requests -> map fst requests === [oneMore]
+
+-- What a requester is shown
+-------------------------------------------------------
+
+-- | The contracts a party must and must not witness. Contract ids are
+-- coerced to one type so the list serializes as JSON.
+data Witnessing = Witnessing with
+    party : Party
+    witnessed : [ContractId ()]
+    hidden : [ContractId ()]
+  deriving (Eq, Show)
+
+-- | A batch shows each requester its own request, allocations, and proceeds,
+-- and nothing of the other requester's. A deposit and a redemption settle in
+-- one batch. The fixtures' registry adds no observers to a batch, which is
+-- what this rests on.
+--
+-- Returns what each requester must and must not witness.
+-- `scripts/check-sandbox.sh` checks the returned list, as `CONTRIBUTING.md`
+-- explains.
+sandboxRequesterWitnesses : Script [Witnessing]
+sandboxRequesterWitnesses = script do
+  f@Fixture{..} <- setupSeparatePrefixed "witnesses-"
+  ledger <- newEmptyLedger f
+  aliceInput <- giveHolding config.underlying alice 100.0
+  _ <- giveHolding config.underlying bob 60.0
+
+  -- Bob holds shares before the batch under test.
+  earlier <- requestDeposit f bob (depositTerms bob "d1" 60.0)
+  first <- settleBatch f ledger parity [earlier] []
+  holds config.share bob (60.0, 0.0)
+
+  aliceDeposit <- requestDeposit f alice (depositTerms alice "d1" 100.0)
+  bobRedeem <- requestRedeem f bob (redeemTerms bob "r1" 50.0)
+  Some aliceRequest <- queryContractId alice aliceDeposit
+  Some bobRequest <- queryContractId bob bobRedeem
+  _ <- settleBatch f first.ledgerCid parity [aliceDeposit] [bobRedeem]
+  holds config.share alice (100.0, 0.0)
+  holds config.underlying bob (50.0, 0.0)
+  aliceShares <- unlockedHoldings config.share alice
+  bobAssets <- unlockedHoldings config.underlying bob
+
+  let aliceSide =
+        [ coerceContractId aliceDeposit
+        , coerceContractId aliceRequest.state.escrowCid
+        , coerceContractId aliceRequest.state.receiptCid ]
+          <> map coerceContractId aliceShares
+      bobSide =
+        [ coerceContractId bobRedeem
+        , coerceContractId bobRequest.state.escrowCid
+        , coerceContractId bobRequest.state.receiptCid ]
+          <> map coerceContractId bobAssets
+  pure
+    [ Witnessing with
+        party = alice
+        witnessed = aliceSide
+        hidden = coerceContractId earlier :: bobSide
+    , Witnessing with
+        party = bob
+        witnessed = bobSide
+        hidden = coerceContractId aliceInput :: aliceSide
+    ]
 
 -- Ending a request without settling it
 -------------------------------------------------------

@@ -346,13 +346,13 @@ requestDepositCmd
   : ContractId Vault -> DepositTerms -> [ContractId HoldingV2.Holding]
   -> Commands (ContractId DepositRequest)
 requestDepositCmd vaultCid terms inputHoldingCids =
-  exerciseCmd vaultCid Vault_RequestDeposit with terms; inputHoldingCids; requestedAt = t0; args = noArgs
+  (.requestCid) <$> exerciseCmd vaultCid Vault_RequestDeposit with terms; inputHoldingCids; requestedAt = t0; args = noArgs
 
 requestRedeemCmd
   : ContractId Vault -> RedeemTerms -> [ContractId HoldingV2.Holding]
   -> Commands (ContractId RedeemRequest)
 requestRedeemCmd vaultCid terms inputHoldingCids =
-  exerciseCmd vaultCid Vault_RequestRedeem with terms; inputHoldingCids; requestedAt = t0; args = noArgs
+  (.requestCid) <$> exerciseCmd vaultCid Vault_RequestRedeem with terms; inputHoldingCids; requestedAt = t0; args = noArgs
 
 -- | Open a deposit request as its requester, alone, funded from every
 -- unlocked holding of the underlying the requester has.

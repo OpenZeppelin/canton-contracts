@@ -185,6 +185,50 @@ testRedemptionNeedsTheRequestersOwnShares = script do
 -- Cancelling and dropping
 -------------------------------------------------------
 
+-- | A request returns the requester's holdings the escrow left, and a cancel
+-- returns the holdings it released, so the requester names them in its next
+-- command without reading the ledger.
+testRequestAndCancelReturnTheHoldings : Script ()
+testRequestAndCancelReturnTheHoldings = script do
+  f@Fixture{..} <- setup
+  usd <- giveHolding config.underlying alice 120.0
+  shares <- giveHolding config.share alice 80.0
+  let asAlice = actAs alice <> discloseMany disclosures
+      amounts : [ContractId HoldingV2.Holding] -> Script [Decimal]
+      amounts holdingCids = do
+        held <- query @TestHolding alice
+        pure [ h.holding.amount | (cid, h) <- held, toInterfaceContractId cid `elem` holdingCids ]
+
+  (depositCid, change) <- submit asAlice do
+    exerciseCmd vault TestVault_RequestDeposit with
+      terms = depositTerms alice "d1" 100.0
+      inputHoldingCids = [usd]
+      requestedAt = t0
+      args = requestArgs f
+  amounts change >>= (=== [20.0])
+  -- The change funds the requester's next request, and that one leaves none.
+  (_, none) <- submit asAlice do
+    exerciseCmd vault TestVault_RequestDeposit with
+      terms = depositTerms alice "d2" 20.0
+      inputHoldingCids = change
+      requestedAt = t0
+      args = requestArgs f
+  none === []
+  released <- submit alice do
+    exerciseCmd depositCid TestDepositRequest_Cancel with args = requestArgs f
+  amounts released >>= (=== [100.0])
+
+  (redeemCid, shareChange) <- submit asAlice do
+    exerciseCmd vault TestVault_RequestRedeem with
+      terms = redeemTerms alice "r1" 50.0
+      inputHoldingCids = [shares]
+      requestedAt = t0
+      args = requestArgs f
+  amounts shareChange >>= (=== [30.0])
+  back <- submit alice do
+    exerciseCmd redeemCid TestRedeemRequest_Cancel with args = requestArgs f
+  amounts back >>= (=== [50.0])
+
 -- | The requester alone cancels, and the escrow is free again in the same
 -- transaction. Both allocations and the request are gone.
 testCancelReleasesTheEscrowAtOnce : Script ()
@@ -398,7 +442,8 @@ testEachRegistryReceivesItsOwnArguments = script do
     submitMustFailWith eWrongRegistryArgs $ trySubmit alice do
       exerciseCmd redeemCid TestRedeemRequest_Cancel with args = wrong
   submit alice do exerciseCmd depositCid TestDepositRequest_Cancel with args
-  submit alice do exerciseCmd redeemCid TestRedeemRequest_Cancel with args
+  _ <- submit alice do exerciseCmd redeemCid TestRedeemRequest_Cancel with args
+  pure ()
 
 -- | Each registry receives its own extra arguments when the operator rejects
 -- a request.

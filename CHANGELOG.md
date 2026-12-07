@@ -110,7 +110,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
   settles requests in batches at one price within a band the admin sets, and
   records the reserves, the shares outstanding, the last price, and the batch
   number. With `VaultLedger_TrackPool` it also names the custodian's holdings
-  behind the reserves and funds every batch from them.
+  behind the reserves and funds every batch from them. With
+  `VaultLedger_SetRegistries` its signatories name other registry factories.
 
 ### `openzeppelin-async-vault-permits-v1`
 
