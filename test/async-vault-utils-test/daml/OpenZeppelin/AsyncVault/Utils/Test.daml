@@ -82,6 +82,9 @@ testMulDivDownResultRange = script do
   mulDivDown 999999999.9999999999 1000000000.0000000001 ulp
     === Right 9999999999999999999999999999.9999999999
   mulDivDown 1000000000.0 1000000000.0 ulp === Left eOutOfRange
+  -- (10^19 - 1) * (10^19 + 2) units is past 10^38. The quotient stays in
+  -- range until its last limb, so only the final range check refuses it.
+  mulDivDown 999999999.9999999999 1000000000.0000000002 ulp === Left eOutOfRange
 
 -- | Negative operands and a divisor that is not positive are refused.
 testMulDivDownRejectsInvalidOperands : Script ()

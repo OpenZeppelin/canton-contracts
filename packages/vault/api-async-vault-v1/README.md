@@ -71,6 +71,14 @@ in the view, and name the contract as the vault's gate.
 - A gate can fetch a contract only when the admin or one of the gate's
   signatories is a stakeholder of it. Evidence a requester presents must be
   signed by, or visible to, one of them.
+- The vault's admin is a signatory or an observer of the gate.
+  `checkDepositGate` fetches the gate with the admin's and the requester's
+  authority, so a gate that neither is a stakeholder of fails every deposit
+  request for lack of authority.
+- A requester receives the gate's whole contract by disclosure, and it must
+  also see every contract the gate reads for its request. A gate keeps what
+  a requester must not learn, such as the other parties it admits, out of
+  both. The `AllowList` above shows every requester its whole list.
 - A gate is told a vault's id and nothing else of the vault. It tells the
   vaults of its admin apart by that id alone, so an admin gives each of its
   vaults its own id.

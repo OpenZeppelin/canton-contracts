@@ -67,11 +67,12 @@ share instrument's admin and the custodian, the ledger has one signatory.
   contends on the pool.
 - **Decide who may deposit.** A `Vault` with a `depositGate` asks that
   contract before it opens a deposit request, and the gate refuses by
-  failing. The gate is any contract that implements the `DepositGate`
+  failing. The gate is a contract that implements the `DepositGate`
   interface of
-  [`openzeppelin-api-async-vault-v1`](../api-async-vault-v1/), and the
-  requester receives it by explicit disclosure. The request's `vault` extra
-  arguments reach the gate, so that is where a requester shows a credential.
+  [`openzeppelin-api-async-vault-v1`](../api-async-vault-v1/) and has the
+  vault's admin as a signatory or an observer. The requester receives it by
+  explicit disclosure. The request's `vault` extra arguments reach the gate,
+  so that is where a requester shows a credential.
   [`openzeppelin-async-vault-permits-v1`](../async-vault-permits-v1/) is a
   gate that admits the parties a validator enabled. Redemption requests ask
   no gate.
@@ -128,9 +129,20 @@ Visibility:
   every request in the batch. A registry that returns no extra observers,
   as `TokenRules` of `openzeppelin-token-cip112-v1` does, shows a requester
   nothing of the others.
-- The operator observes the rules, every request, and the ledger.
+- The operator observes the rules, every request, and the ledger. To settle
+  a batch it receives by explicit disclosure both registries' factories, the
+  custodian's holdings that fund the batch, and the contracts each registry
+  reads to settle an escrow. To reject a request it receives the contracts
+  the registry reads to cancel the escrow, and to record the reserves it
+  receives the custodian's holdings. For `TokenRules` of
+  `openzeppelin-token-cip112-v1`, the contracts a registry reads are the
+  locked holdings behind each escrow.
 - A wallet that shows the vault's reserves or its last price receives the
   `VaultLedger` by explicit disclosure from one of its signatories.
+- The admin signs the `Vault`, so it witnesses everything a request choice
+  does. That includes the holdings that fund the escrow and the change the
+  registry returns to the requester. A requester that funds a request with
+  holdings of the exact amount shows the admin nothing more of its balance.
 
 ## Security caveats
 
@@ -153,6 +165,10 @@ Visibility:
   price counts it. A requester chooses no price and settles nothing; it
   bounds its fill with its minimum and its deadline, and cancels at any
   time.
+- A request's deadline is checked against ledger time. By the synchronizer's
+  record time, a batch can settle a request up to one ledger-time tolerance
+  after its deadline. A requester therefore cancels a request before it
+  opens another in its place.
 - A redemption is paid only when the operator settles the batch that names
   it, and a request is opened only on a `Vault` the admin keeps active.
   Nothing on the ledger makes the operator settle a request or the admin

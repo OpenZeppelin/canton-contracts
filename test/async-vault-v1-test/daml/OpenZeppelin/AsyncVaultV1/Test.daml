@@ -669,3 +669,37 @@ testSignatoriesReplaceTheRegistries = script do
   second <- settleBatch h first.ledgerCid parity [again] []
   second.batch.state === VaultState with
     reserves = 150.0; totalShares = 150.0; price = parity; batch = 2
+
+-- Accounts with a provider
+-------------------------------------------------------
+
+-- | A request from an account with a provider takes the owner and the
+-- provider together, to open it and to cancel it. Neither acts alone.
+testAnAccountWithAProviderActsWithBoth : Script ()
+testAnAccountWithAProviderActsWithBoth = script do
+  Fixture{..} <- setup
+  let custody = (depositTerms alice "d1" 100.0).requester with provider = Some bob
+      held instrumentId amount = TestHolding with
+        holding = (mintOffer instrumentId alice amount).holding with account = custody
+      shown = discloseMany disclosures
+      both = actAs [alice, bob]
+  usd <- submit (actAs [issuer, alice, bob]) do createCmd (held config.underlying 100.0)
+  shares <- submit (actAs [admin, alice, bob]) do createCmd (held config.share 40.0)
+  let deposit = requestDepositCmd vault
+        ((depositTerms alice "d1" 100.0) with requester = custody) [toInterfaceContractId usd]
+      redeem = requestRedeemCmd vault
+        ((redeemTerms alice "r1" 40.0) with requester = custody) [toInterfaceContractId shares]
+  forA_ [alice, bob] $ \one -> do
+    submitMustFailAuthorization (trySubmit (actAs one <> shown) deposit)
+    submitMustFailAuthorization (trySubmit (actAs one <> shown) redeem)
+  depositCid <- submit (both <> shown) deposit
+  redeemCid <- submit (both <> shown) redeem
+  let cancelDeposit = exerciseCmd depositCid DepositRequest_Cancel with args = noArgs
+      cancelRedeem = exerciseCmd redeemCid RedeemRequest_Cancel with args = noArgs
+  forA_ [alice, bob] $ \one -> do
+    submitMustFailAuthorization (trySubmit one cancelDeposit)
+    submitMustFailAuthorization (trySubmit one cancelRedeem)
+  _ <- submit both cancelDeposit
+  _ <- submit both cancelRedeem
+  query @DepositRequest operator >>= \requests -> map fst requests === []
+  query @RedeemRequest operator >>= \requests -> map fst requests === []

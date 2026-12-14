@@ -9,7 +9,7 @@
 -- beyond the vault's own, so a requester submits alone:
 --
 -- ```
--- nonconsuming choice Vault_RequestDeposit : ContractId DepositRequest
+-- nonconsuming choice Vault_RequestDeposit : Vault_RequestDepositResult
 --   with
 --     terms : DepositTerms
 --     inputHoldingCids : [ContractId Holding]
@@ -17,9 +17,9 @@
 --     args : RequestArgs
 --   controller requesterParties terms.requester
 --   do
---     requestDepositImpl config registries defaultVaultPolicy
---       (\state -> create DepositRequest with state)
---       terms inputHoldingCids requestedAt args
+--     (requestCid, changeCids) <- requestDepositImpl config registries defaultVaultPolicy
+--       (\state -> create DepositRequest with state) terms inputHoldingCids requestedAt args
+--     pure Vault_RequestDepositResult with requestCid; changeCids
 -- ```
 module OpenZeppelin.AsyncVault.Utils.Request where
 
