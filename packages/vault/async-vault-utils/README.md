@@ -70,9 +70,10 @@ types. It calls registries through the Token Standard V2 interface DARs under
 - `expireRequestImpl`: the body of a choice that drops a request from its
   deadline on.
 - `VaultPolicy` and `defaultVaultPolicy`: the record of decisions a vault
-  leaves to whoever deploys it: who may deposit, how many requests one batch
-  may settle, and which prices a batch may settle at. It holds functions, so
-  it is never stored.
+  leaves to whoever deploys it. Its three functions are the vault's
+  [hooks](#hooks): who may deposit, which prices a batch may settle at, and
+  which fills it may settle with. Its one setting is how many requests a
+  batch may settle. It holds functions, so it is never stored.
 - `vaultSettlement`, `settlementExecutors`, `requesterParties`,
   `requestLegId`, `depositEscrowLeg`, and `redeemEscrowLeg`: the settlement,
   the acting parties, and the transfer legs a request is built from.
@@ -110,6 +111,65 @@ body decides how to fail:
 ```daml
 shares <- either failWithStatus pure (convertToShares price assets)
 ```
+
+## Hooks
+
+A hook is a point in an operation where a function of this package runs a
+rule chosen by whoever deploys the vault. The function fixes the steps around
+the hook, and the rule decides one thing at it. A rule returns no value, so
+it cannot change the request or the batch it is asked about. It accepts by
+returning and refuses by failing, and a refusal fails the whole transaction:
+a refused request locks nothing, and a refused batch moves nothing.
+
+The package has three hooks. All are operations of `VaultPolicy`:
+
+| Hook | What the rule decides | Where it runs | What the rule receives | Rule of `defaultVaultPolicy` |
+|---|---|---|---|---|
+| `authorizeDeposit` | Whether the vault accepts a deposit request | In `requestDepositImpl`, after the terms are checked and before any allocation is made | The request's terms and the extra arguments the requester passes for the vault, `RequestArgs.vault` | Accepts every request |
+| `checkPrice` | Whether a batch settles at the price it is submitted with | In `settleBatchImpl` and `settleTrackedBatchImpl`, once the batch passes `checkBatch` and its deadlines, and before any request is priced | The state before the batch and the submitted price | Accepts only the price the state records |
+| `checkFills` | Whether a batch settles with the fills and the state it comes to | In `settleBatchImpl` and `settleTrackedBatchImpl`, once the batch is priced and before any token moves | The state before the batch and a `SettledBatch`: every fill and the state after the batch | Accepts every batch |
+
+`VaultPolicy` also has one setting, `maxBatchSize`. A choice body builds the
+record from `defaultVaultPolicy` and replaces the operations it has a rule
+for:
+
+```daml
+let policy = defaultVaultPolicy with
+      authorizeDeposit = \terms vaultArgs ->
+        checkDepositGate config gateCid terms vaultArgs
+      checkPrice = \_ price ->
+        either failWithStatus pure
+          (checkPriceWithin referencePrice maxDeviation price)
+      checkFills = \_ batch ->
+        when (sum (map (.assets) batch.redeemFills) > redeemLimit)
+          (failWithStatus eRedeemLimit)
+```
+
+The rules of this policy show the two forms a rule takes:
+
+- **A function.** The `checkPrice` and `checkFills` rules are code of the
+  package whose template builds the policy, and they run with the authority
+  of the choice that settles the batch. They read that template's fields,
+  here `referencePrice`, `maxDeviation`, and `redeemLimit`, so a choice of
+  the template changes the values the rules work with. The `checkFills` rule
+  refuses a batch with `eRedeemLimit`, a failure status of the same package.
+  Changing a rule itself takes a new version of the package.
+- **A contract.** The `authorizeDeposit` rule calls `checkDepositGate`, which
+  asks a contract that implements `DepositGate`, an interface of
+  [`openzeppelin-api-async-vault-v1`](../api-async-vault-v1/). The rule is
+  the code of that contract's template, so the admin changes the rule by
+  naming another contract and the vault's package stays the same. The gate's
+  code runs with the authority of the vault's admin and never with the
+  requester's, as [Trust boundary](#trust-boundary) describes.
+
+The hooks cover deposit requests and batches. The other functions run the
+same steps for every vault: opening a redemption request, cancelling,
+rejecting, or expiring a request, and recording the reserves. A caller that
+owns its templates adds a rule of its own in the choice body that calls a
+function, before the call or on what the function returns.
+[`examples/vault/async-vault-custom`](../../../examples/vault/async-vault-custom/)
+sets a rule for each hook: a smallest deposit, a price that never falls, and
+a limit on what one batch pays out to redemptions.
 
 ## Requests
 
@@ -164,6 +224,10 @@ policy's `maxBatchSize`, in one transaction:
 - **The policy accepts the price or refuses the batch.**
   `VaultPolicy.checkPrice` runs with the state before the batch and the
   submitted price.
+- **The policy accepts the fills or refuses the batch.**
+  `VaultPolicy.checkFills` runs once the batch is priced and before any
+  token moves. It is given the state before the batch and what the batch
+  comes to: every fill and the state after it.
 - **The state records the batch.** The state the body returns has the
   deposits added to the reserves and the redemptions taken from them, the
   shares issued and burned, the price the batch settled at, and one batch

@@ -42,6 +42,15 @@ these templates. The templates add signatories, observers, controllers,
 `ensure` clauses, the price band, and the batch size. The package defines no
 Daml interfaces or exceptions.
 
+The templates give each [hook](../async-vault-utils/README.md#hooks) of the
+utils package its rule:
+
+| Hook | Rule of these templates | How the rule changes |
+|---|---|---|
+| `authorizeDeposit` | A `Vault` that names a `depositGate` asks that contract, and a `Vault` that names none accepts every request | The admin archives the `Vault` and creates another that names the gate it wants |
+| `checkPrice` | A batch settles at a price up to `maxDeviation` above or below the `referencePrice` of the `VaultLedger` | The admin exercises `VaultLedger_SetPriceBand` |
+| `checkFills` | The rule accepts every batch, so a batch settles with the fills its price gives | A vault with a rule on its fills builds the policy in templates of its own, as [`examples/vault/async-vault-custom`](../../../examples/vault/async-vault-custom/) does |
+
 ## Authority and lifecycle
 
 | Party | What it does |

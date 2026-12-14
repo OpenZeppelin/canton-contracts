@@ -117,6 +117,15 @@ never contend: a request locks only the requester's own holdings and reads no
 price, and one batch choice, which the operator exercises, spends the
 custodian's holdings and fixes one price for every request in it.
 
+The vault's policy operations are its hooks, the points where a function runs
+a rule of the consumer's: `authorizeDeposit` when a deposit request opens,
+and `checkPrice` and `checkFills` when a batch settles. A rule written as a
+function is compiled into the consumer's package. The deposit gate moves the
+rule of `authorizeDeposit` into the template of a contract the vault names,
+so an admin replaces the rule by naming another contract. The vault exercises
+the gate through a choice its admin controls, so the gate's code runs with
+the admin's authority and never with the requester's.
+
 Nothing executable is stored on the ledger: a pending contract holds records
 only and rebuilds its operations when its choice runs. A consumer who owns
 their templates depends on the types and utils packages and keeps their own

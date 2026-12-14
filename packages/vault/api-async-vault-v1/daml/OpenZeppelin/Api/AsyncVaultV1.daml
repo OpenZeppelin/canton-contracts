@@ -1,5 +1,5 @@
--- | OpenZeppelin Async Vault - the interface of a deposit gate: a contract an
--- asynchronous vault asks before it accepts a deposit request.
+-- | OpenZeppelin Async Vault - the interface of a deposit gate: a contract a
+-- vault's deposit hook asks before the vault accepts a deposit request.
 --
 -- A vault that has a gate exercises `DepositGate_Check` when a requester
 -- opens a deposit request, before anything is locked. The gate refuses the

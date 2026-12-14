@@ -18,7 +18,8 @@ shows the party's permit.
 - `DepositPermitRules`: the permit rules of one vault. It implements the
   `DepositGate` interface of
   [`openzeppelin-api-async-vault-v1`](../api-async-vault-v1/), so a vault
-  names it as its gate.
+  names it as its gate and asks it at the `authorizeDeposit`
+  [hook](../async-vault-utils/README.md#hooks).
 - `DepositPermit`: a validator's statement that one party may deposit into
   one vault.
 - `permitArgs`: the extra arguments a requester passes to show its permit.

@@ -1,9 +1,9 @@
 -- | Tests for `OpenZeppelin.AsyncVault.Utils.Settlement`: what a batch moves
--- and records, the price it settles at and who decides it, the batches it
--- refuses, who can settle and where an escrow can go, and the pricing of a
--- batch as a pure function. The body runs from the fixture templates of
--- `OpenZeppelin.AsyncVault.Utils.Test.Fixtures` against a registry built on
--- the OpenZeppelin CIP-0112 utils.
+-- and records, the price it settles at and who decides it, the rule on its
+-- fills, the batches it refuses, who can settle and where an escrow can go,
+-- and the pricing of a batch as a pure function. The body runs from the
+-- fixture templates of `OpenZeppelin.AsyncVault.Utils.Test.Fixtures` against
+-- a registry built on the OpenZeppelin CIP-0112 utils.
 module OpenZeppelin.AsyncVault.Utils.Test.Settlement where
 
 import DA.Assert ((===))
@@ -195,6 +195,102 @@ testDefaultPolicyKeepsThePrice = script do
   (_, next) <- settleBatch f second parity [nextCid] []
   next.state === VaultState with
     reserves = 119.0; totalShares = 119.0; price = parity; batch = 2
+
+-- The rule on the fills
+-------------------------------------------------------
+
+-- | The policy's rule on the fills is given the state before the batch and
+-- what the batch comes to: every fill and the state after it. The batch
+-- settles when the rule accepts it. When the rule fails, the batch fails
+-- with the rule's status and nothing moves.
+testCheckFillsIsGivenTheStateAndTheBatch : Script ()
+testCheckFillsIsGivenTheStateAndTheBatch = script do
+  f@Fixture{..} <- setup
+  _ <- giveHolding config.underlying admin 165.0
+  _ <- giveHolding config.share alice 100.0
+  _ <- giveHolding config.underlying bob 44.0
+  redeemCid <- requestRedeem f alice (redeemTerms alice "r1" 100.0)
+  depositCid <- requestDeposit f bob (depositTerms bob "d1" 44.0)
+  -- 100 * 166 / 151 = 109.93377483443...
+  -- 44 * 151 / 166 = 40.02409638554...
+  let outcome = SettledBatch with
+        state = VaultState with
+          reserves = 99.0662251656
+          totalShares = 90.0240963855
+          price = grownPrice
+          batch = 1
+        depositFills = [fillOf bob "d1" 44.0 40.0240963855]
+        redeemFills = [fillOf alice "r1" 109.9337748344 100.0]
+
+  -- A rule that expects the state after the batch as the one before it,
+  -- another fill, or another state after the batch refuses this one.
+  forA_
+    [ (outcome.state, outcome)
+    , (grownState, outcome with redeemFills = [fillOf alice "r1" 109.9337748345 100.0])
+    , (grownState, outcome with state = outcome.state with reserves = 99.0662251655)
+    ] $ \(before, other) -> do
+      refusing <- newStateExpecting f grownState before other
+      submitMustFailWith eUnexpectedBatch
+        (trySettleBatch f refusing grownPrice [depositCid] [redeemCid])
+  balance config.share alice >>= (=== (0.0, 100.0))
+  balance config.underlying bob >>= (=== (0.0, 44.0))
+  balance config.underlying admin >>= (=== (165.0, 0.0))
+
+  state <- newStateExpecting f grownState grownState outcome
+  (_, batch) <- settleBatch f state grownPrice [depositCid] [redeemCid]
+  batch === outcome
+  balance config.underlying alice >>= (=== (109.9337748344, 0.0))
+  balance config.share bob >>= (=== (40.0240963855, 0.0))
+  balance config.underlying admin >>= (=== (99.0662251656, 0.0))
+
+-- | The rule on the fills is asked once the batch is priced and before any
+-- registry is. A batch that cannot be priced fails as it does under any
+-- policy, and a batch the rule refuses fails with the rule's status even
+-- when the registry would refuse it too.
+testCheckFillsRunsBetweenPricingAndTheRegistries : Script ()
+testCheckFillsRunsBetweenPricingAndTheRegistries = script do
+  f@Fixture{..} <- setup
+  _ <- giveHolding config.underlying admin 50.0
+  _ <- giveHolding config.share alice 100.0
+  cid <- requestRedeem f alice (redeemTerms alice "r1" 100.0)
+  -- No batch comes to this, so a rule that expects it refuses every batch.
+  let never = SettledBatch with state = grownState; depositFills = []; redeemFills = []
+
+  -- The recorded reserves do not cover the redemption: the batch is never
+  -- priced, and the rule is not asked.
+  short <- newStateExpecting f (stateOf 50.0 150.0 grownPrice) grownState never
+  submitMustFailWith eInsufficientReserves (trySettleBatch f short grownPrice [] [cid])
+
+  -- The recorded reserves cover it and the pool does not. Under a policy
+  -- with no rule the registry refuses the payout.
+  open <- newState f grownState
+  (disclosed, cmd) <- settleCmd f open grownPrice [] [cid] (requestArgs f)
+  submitMustFail (actAs operator <> discloseMany disclosed) cmd
+  -- With the rule, the batch fails before the registry is asked.
+  ruled <- newStateExpecting f grownState grownState never
+  submitMustFailWith eUnexpectedBatch (trySettleBatch f ruled grownPrice [] [cid])
+  balance config.share alice >>= (=== (0.0, 100.0))
+  balance config.underlying admin >>= (=== (50.0, 0.0))
+
+-- | A batch on a tracked pool asks the same rule.
+testTrackedBatchRunsCheckFills : Script ()
+testTrackedBatchRunsCheckFills = script do
+  f@Fixture{..} <- setup
+  _ <- giveHolding config.underlying alice 100.0
+  cid <- requestDeposit f alice (depositTerms alice "d1" 100.0)
+  let outcome = SettledBatch with
+        state = VaultState with reserves = 100.0; totalShares = 100.0; price = parity; batch = 1
+        depositFills = [fillOf alice "d1" 100.0 100.0]
+        redeemFills = []
+
+  refusing <- newStateExpecting f emptyState emptyState (outcome with depositFills = [])
+  submitMustFailWith eUnexpectedBatch (trySettleTracked f refusing [cid] [] [])
+  balance config.underlying alice >>= (=== (0.0, 100.0))
+
+  state <- newStateExpecting f emptyState emptyState outcome
+  Right (_, batch, pool) <- trySettleTracked f state [cid] [] []
+  batch === outcome
+  amountsOf f pool >>= (=== [100.0])
 
 -- Refused batches
 -------------------------------------------------------
@@ -482,7 +578,8 @@ testUnsettledAllocationFailsTheBatch = script do
       ] $ \stalling -> do
         state <- submit admin do
           createCmd TestVaultState with
-            config; registries = stalling; state = emptyState; batchLimit = None; band = None
+            config; registries = stalling; state = emptyState
+            batchLimit = None; band = None; expected = None
         (disclosed, cmd) <- settleCmd f state parity [cid] [] (requestArgs f)
         submitMustFailWith eAllocationIncomplete $
           trySubmit (actAs operator <> discloseMany (underlyingDisclosure :: shareDisclosure :: disclosed)) cmd

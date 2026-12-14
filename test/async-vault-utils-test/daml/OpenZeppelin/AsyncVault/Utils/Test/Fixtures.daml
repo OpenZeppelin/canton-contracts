@@ -218,6 +218,27 @@ eNoTicket = FailureStatus with
   message = "the deposit carries no valid ticket"
   meta = TextMap.empty
 
+eUnexpectedBatch : FailureStatus
+eUnexpectedBatch = FailureStatus with
+  errorId = "test/unexpected-batch"
+  category = InvalidGivenCurrentSystemStateOther
+  message = "the rule on the fills was not given the state and the batch it expects"
+  meta = TextMap.empty
+
+-- | A rule on the fills that accepts a batch only when it is given exactly
+-- this state as the one before the batch and exactly this as what the batch
+-- comes to.
+expectFills : (VaultState, SettledBatch) -> VaultState -> SettledBatch -> Update ()
+expectFills wanted before batch =
+  unless (wanted == (before, batch)) (failWithStatus eUnexpectedBatch)
+
+-- | A policy with the rule on the fills a test state asks for: the policy's
+-- own rule without an expectation, and `expectFills` with one.
+expectingFills : Optional (VaultState, SettledBatch) -> VaultPolicy -> VaultPolicy
+expectingFills expected policy = case expected of
+  None -> policy
+  Some wanted -> policy with checkFills = expectFills wanted
+
 -- | Stands in for a vault's rules contract. With a `ticket`, its policy
 -- admits a deposit only when the request's `vault` extra arguments carry it.
 template TestVault with
@@ -322,13 +343,17 @@ template TestRedeemRequest with
 -- per batch and whenever it records the reserves again. With a `batchLimit`, its policy settles that many requests at
 -- most. With a `band`, which is a reference price and a deviation, its
 -- policy lets the operator choose any price within it; without one, a batch
--- settles only at the price the state already records.
+-- settles only at the price the state already records. With `expected`,
+-- which is a state and what a batch comes to, its policy settles a batch
+-- only when its rule on the fills is given exactly those; without it, the
+-- rule on the fills is the default policy's.
 template TestVaultState with
     config : VaultConfig
     registries : VaultRegistries
     state : VaultState
     batchLimit : Optional Int
     band : Optional (SharePrice, Decimal)
+    expected : Optional (VaultState, SettledBatch)
   where
     signatory config.admin
     observer config.operator
@@ -349,11 +374,12 @@ template TestVaultState with
         let sized = case batchLimit of
               None -> defaultVaultPolicy
               Some limit -> defaultVaultPolicy with maxBatchSize = limit
-            policy = case band of
+            priced = case band of
               None -> sized
               Some (reference, maxDeviation) -> sized with
                 checkPrice = \_ chosen ->
                   either failWithStatus pure (checkPriceWithin reference maxDeviation chosen)
+            policy = expectingFills expected priced
         batch <- settleBatchImpl config registries policy state price
           (map (.state) deposits) (map (.state) redeems) poolHoldingCids requestedAt args
         forA_ (zip depositCids batch.depositFills) $ \(cid, fill) ->
@@ -377,7 +403,8 @@ template TestVaultState with
       do
         deposits <- forA depositCids fetch
         redeems <- forA redeemCids fetch
-        (batch, pool) <- settleTrackedBatchImpl config registries defaultVaultPolicy state state.price
+        let policy = expectingFills expected defaultVaultPolicy
+        (batch, pool) <- settleTrackedBatchImpl config registries policy state state.price
           (map (.state) deposits) (map (.state) redeems) trackedPool requestedAt args
         forA_ (zip depositCids batch.depositFills) $ \(cid, fill) ->
           exercise cid TestDepositRequest_Fill with fill
@@ -592,7 +619,16 @@ newStateWith
   : Fixture -> VaultState -> Optional Int -> Optional (SharePrice, Decimal)
   -> Script (ContractId TestVaultState)
 newStateWith Fixture{..} state batchLimit band = submit admin do
-  createCmd TestVaultState with config; registries; state; batchLimit; band
+  createCmd TestVaultState with config; registries; state; batchLimit; band; expected = None
+
+-- | A state contract for the fixture's vault whose policy keeps the price and
+-- settles a batch only when its rule on the fills is given `before` as the
+-- state before the batch and `batch` as what the batch comes to.
+newStateExpecting
+  : Fixture -> VaultState -> VaultState -> SettledBatch -> Script (ContractId TestVaultState)
+newStateExpecting Fixture{..} state before batch = submit admin do
+  createCmd TestVaultState with
+    config; registries; state; batchLimit = None; band = None; expected = Some (before, batch)
 
 -- | What a registry serves a settlement's executor: the locked funding of
 -- the allocations.

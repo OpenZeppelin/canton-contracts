@@ -18,7 +18,7 @@ are navigation only and never appear in a package name or module namespace.
 | [Token CIP-0112 V1](token/token-cip112-v1/) | Ready-to-use CIP-0112 token templates: holdings, transfer instructions, allocations, and registry rules over the utils package. |
 | [Async Vault API V1](vault/api-async-vault-v1/) | A frozen interface for a deposit gate, the contract an asynchronous vault asks before it accepts a deposit request. |
 | [Async Vault types V1](vault/async-vault-types-v1/) | The configuration, state, price, and request records asynchronous vault templates store. |
-| [Async Vault utils](vault/async-vault-utils/) | Share maths and the request, batch-settlement, and reserve choice bodies of an asynchronous vault as functions over a consumer's own templates. |
+| [Async Vault utils](vault/async-vault-utils/) | Share maths and the request, batch-settlement, and reserve choice bodies of an asynchronous vault as functions over a consumer's own templates, with hooks for the consumer's rules on deposits, prices, and fills. |
 | [Async Vault V1](vault/async-vault-v1/) | Ready-to-use asynchronous vault templates: rules, deposit and redemption requests, and a ledger that settles them in batches at one price, over the utils package. |
 | [Async Vault Permits V1](vault/async-vault-permits-v1/) | A deposit gate in which validators appointed by a vault's admin enable parties to deposit. |
 

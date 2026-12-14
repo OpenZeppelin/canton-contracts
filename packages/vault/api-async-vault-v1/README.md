@@ -1,7 +1,9 @@
 # Async Vault API V1
 
 A Daml interface for a deposit gate: a contract an asynchronous vault asks
-before it accepts a deposit request.
+before it accepts a deposit request. A gate is the rule of the vault's
+`authorizeDeposit` [hook](../async-vault-utils/README.md#hooks), written as a
+template: the vault's admin chooses the rule by naming a gate contract.
 
 | Field | Value |
 |---|---|

@@ -45,14 +45,15 @@ import OpenZeppelin.AsyncVault.Utils.Math (checkPriceWithin, eNegativeAmount, eO
 -- Policy
 -------------------------------------------------------
 
--- | The decisions a vault leaves to whoever deploys it. Build one inside a
--- choice body, starting from `defaultVaultPolicy` so that a field added later
--- needs no change:
+-- | The decisions a vault leaves to whoever deploys it: its three hooks and
+-- its batch size. Build one inside a choice body, starting from
+-- `defaultVaultPolicy` so that a field added later needs no change:
 --
 -- ```
 -- let policy = defaultVaultPolicy with
 --       authorizeDeposit = \terms args -> requireListed allowed terms.requester
 --       checkPrice = \_ price -> requireRight (checkPriceWithin reference 0.05 price)
+--       checkFills = \_ batch -> requireAtMost limit (sum (map (.assets) batch.redeemFills))
 -- ```
 --
 -- The record holds functions, so it is never stored on the ledger.
@@ -70,15 +71,23 @@ data VaultPolicy = VaultPolicy with
       -- ^ Runs when a batch settles, with the state before the batch and the
       -- price the batch was submitted with. Fail in it to refuse the price:
       -- this is how far whoever submits batches is trusted on the price.
+    checkFills : VaultState -> SettledBatch -> Update ()
+      -- ^ Runs when a batch settles, once the batch is priced and before any
+      -- token moves, with the state before the batch and what the batch
+      -- comes to: every fill and the state after it. Fail in it to refuse
+      -- the batch: this is where a vault limits what one batch pays out, or
+      -- how large the vault grows.
 
 -- | The policy of a vault open to every depositor, with batches of up to 25
 -- requests, where a batch can only settle at the price the state already
--- records. Whoever submits batches then decides no price at all.
+-- records. Whoever submits batches then decides no price at all. It sets no
+-- rule on the fills of a batch.
 defaultVaultPolicy : VaultPolicy
 defaultVaultPolicy = VaultPolicy with
   authorizeDeposit = \_ _ -> pure ()
   maxBatchSize = 25
   checkPrice = \state price -> requireRight (checkPriceWithin state.price 0.0 price)
+  checkFills = \_ _ -> pure ()
 
 -- Settlement, parties, and legs
 -------------------------------------------------------

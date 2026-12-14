@@ -2,10 +2,10 @@
 -- pure function, and the body of the choice that settles one.
 --
 -- Whoever submits a batch chooses its price. Every request in the batch
--- settles at that one price, the policy decides whether the price is
--- acceptable, and the tokens of both instruments move in the same
--- transaction. The choice that runs it is the one place where the vault's
--- state is rewritten, and the state it leaves records the price used:
+-- settles at that one price, the policy decides whether the price and the
+-- fills it gives are acceptable, and the tokens of both instruments move in
+-- the same transaction. The choice that runs it is the one place where the
+-- vault's state is rewritten, and the state it leaves records the price used:
 --
 -- ```
 -- choice VaultLedger_SettleBatch : ContractId VaultLedger
@@ -162,11 +162,12 @@ redeemPayoutLeg config terms assets = AllocationV2.TransferLeg with
 -- their payloads, and consumes them afterwards with the fills it gets back.
 --
 -- It refuses the batch with `checkBatch`, refuses it when a request's
--- deadline has passed, runs the policy's `checkPrice` on the price, and
--- prices the batch with `priceBatch`. It then allocates
--- the vault's own sides: the custodian's, which receives every deposit and
--- pays every redemption, and the mint and burn accounts' on the share
--- instrument. Last it settles each registry once, for the whole batch.
+-- deadline has passed, runs the policy's `checkPrice` on the price, prices
+-- the batch with `priceBatch`, and runs the policy's `checkFills` on what
+-- the batch comes to. It then allocates the vault's own sides: the
+-- custodian's, which receives every deposit and pays every redemption, and
+-- the mint and burn accounts' on the share instrument. Last it settles each
+-- registry once, for the whole batch.
 --
 -- The custodian's allocation is funded from `poolHoldingCids`. Only what
 -- the batch pays out beyond what it takes in is locked, and the rest comes
@@ -181,9 +182,9 @@ redeemPayoutLeg config terms assets = AllocationV2.TransferLeg with
 --
 -- Fails with the status `checkBatch` or `priceBatch` returns, with
 -- `eRequestExpired` when a request's deadline has passed, with whatever the
--- policy's `checkPrice` fails with, and with `eAllocationIncomplete` when a
--- registry does not complete an allocation or a settlement in the same
--- transaction.
+-- policy's `checkPrice` or `checkFills` fails with, and with
+-- `eAllocationIncomplete` when a registry does not complete an allocation or
+-- a settlement in the same transaction.
 settleBatchImpl
   : VaultConfig -> VaultRegistries -> VaultPolicy -> VaultState -> SharePrice
   -> [DepositRequestState] -> [RedeemRequestState]
@@ -238,6 +239,7 @@ settleBatchAndPool config registries policy state price deposits redeems poolHol
   unless live (failWithStatus eRequestExpired)
   policy.checkPrice state price
   batch <- requireRight (priceBatch state price (map (.terms) deposits) (map (.terms) redeems))
+  policy.checkFills state batch
 
   let settlement = vaultSettlement config
       depositEscrowLegs = map (\r -> depositEscrowLeg config r.terms) deposits

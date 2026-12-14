@@ -10,10 +10,14 @@ What it adds, and where each addition lives:
 
 | Addition | Mechanism |
 |---|---|
-| A smallest deposit | A field of `Pool`, checked in the policy's `authorizeDeposit`, which `requestDepositImpl` runs before it locks anything |
-| A price that never falls and rises by a bounded step per batch | A field of `PoolLedger` and the pure `checkPriceStep`, passed as the policy's `checkPrice`, which `settleBatchImpl` runs against the price the ledger records |
-| A limit on what one batch pays out to redemptions | A field of `PoolLedger`, checked in `PoolLedger_SettleBatch` on the fills `settleBatchImpl` returns. A batch above the limit fails whole |
+| A smallest deposit | A field of `Pool`, checked in the `authorizeDeposit` hook, which `requestDepositImpl` runs before it locks anything |
+| A price that never falls and rises by a bounded step per batch | A field of `PoolLedger` and the pure `checkPriceStep`, set as the rule of the `checkPrice` hook, which `settleBatchImpl` runs against the price the ledger records |
+| A limit on what one batch pays out to redemptions | A field of `PoolLedger`, checked in the `checkFills` hook, which `settleBatchImpl` runs on the priced batch before any token moves. A batch above the limit fails whole |
 | The admin moving the step and the limit | `PoolLedger_SetLimits`, a choice of the pool's own |
+
+The first three are rules for the three
+[hooks](../../../packages/vault/async-vault-utils/README.md#hooks) of
+`openzeppelin-async-vault-utils`.
 
 Every other choice is one call into `openzeppelin-async-vault-utils`: opening
 a redemption request, cancelling, rejecting, and expiring a request, and

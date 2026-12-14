@@ -10,8 +10,8 @@
 -- * A smallest deposit, through the policy's `authorizeDeposit`.
 -- * A price that never falls and rises by a bounded step per batch, through
 --   the policy's `checkPrice`.
--- * A limit on what one batch pays out to redemptions, checked on the fills
---   `settleBatchImpl` returns.
+-- * A limit on what one batch pays out to redemptions, through the policy's
+--   `checkFills`.
 module OpenZeppelin.Examples.AsyncVault.Custom where
 
 import DA.Action (unless, when)
@@ -155,17 +155,18 @@ template PoolLedger with
       do
         deposits <- forA depositCids fetch
         redeems <- forA redeemCids fetch
-        -- ADDITION: the pool's own price rule, against the price the ledger
-        -- records.
         let policy = defaultVaultPolicy with
+              -- ADDITION: the pool's own price rule, against the price the
+              -- ledger records.
               checkPrice = \recorded chosen ->
                 requireRight (checkPriceStep recorded.price maxPriceStep chosen)
+              -- ADDITION: a rule on what the batch comes to. It runs once
+              -- the batch is priced, before any token moves.
+              checkFills = \_ batch ->
+                when (sum (map (.assets) batch.redeemFills) > redeemLimit)
+                  (failWithStatus eRedeemLimit)
         batch <- settleBatchImpl config registries policy state price
           (map (.state) deposits) (map (.state) redeems) poolHoldingCids requestedAt args
-        -- ADDITION: a rule on the outcome of the batch. Failing here undoes
-        -- the settlement above with the rest of the transaction.
-        let paidOut = sum (map (.assets) batch.redeemFills)
-        when (paidOut > redeemLimit) (failWithStatus eRedeemLimit)
         forA_ (zip depositCids batch.depositFills) $ \(requestCid, fill) ->
           exercise requestCid PoolDepositRequest_Fill with fill
         forA_ (zip redeemCids batch.redeemFills) $ \(requestCid, fill) ->
