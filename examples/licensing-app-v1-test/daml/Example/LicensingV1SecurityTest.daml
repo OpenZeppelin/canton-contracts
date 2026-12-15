@@ -63,12 +63,16 @@ test_administrationRequiresLicensor = script do
       operator = s.operator; validFrom = None; validUntil = None
   Fixtures.submitDisclosedMustFail s.operator [s.disclosure] do
     exerciseCmd s.registry App.LicenseRegistry_RotatePolicyEpoch with newPolicyEpoch = 1
+  submitMustFail s.operator do
+    createCmd App.LicenseRegistry with licensor = s.licensor; registryId = "forged"; policyEpoch = 0
+
+test_invalidPolicyEpochsAreRejected : Script ()
+test_invalidPolicyEpochsAreRejected = script do
+  s <- setup
   forA_ [0, -1] \epoch -> submitMustFail s.licensor do
     exerciseCmd s.registry App.LicenseRegistry_RotatePolicyEpoch with newPolicyEpoch = epoch
   submitMustFail s.licensor do
     createCmd App.LicenseRegistry with licensor = s.licensor; registryId = "bad"; policyEpoch = -1
-  submitMustFail s.operator do
-    createCmd App.LicenseRegistry with licensor = s.licensor; registryId = "forged"; policyEpoch = 0
 
 test_forgedAndStolenCredentialsCannotIssue : Script ()
 test_forgedAndStolenCredentialsCannotIssue = script do
