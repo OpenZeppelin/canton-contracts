@@ -5,14 +5,14 @@ version, source commit, and DAR SHA-256. Each report records its scope, auditor,
 report date, and finding-resolution status, and applies only to the exact
 artifacts and scope it identifies.
 
-## 2026-12 Token CIP-0112 audit
+## OpenZeppelin Contracts for Canton: CIP-0112 Token Audit
 
-- Report: [`2026-12-openzeppelin-token-cip112.pdf`](2026-12-openzeppelin-token-cip112.pdf)
+- Report: [`2026-11-06-openzeppelin-contracts-for-canton-cip-0112-token-audit.pdf`](2026-11-06-openzeppelin-contracts-for-canton-cip-0112-token-audit.pdf)
 - Auditor: OpenZeppelin
-- Audit period: 2026-11-03 to 2026-12-03
-- Report date: 2026-12-03
+- Audit period: 2026-11-03 to 2026-11-17
+- Report date: 2026-11-06
 - Audited commit: [`6a916c1`](https://github.com/OpenZeppelin/canton-contracts/tree/6a916c174db7d6163ebeea4df1049044cefc7b3c)
-- Fix-review commit: [`fa1a551`](https://github.com/OpenZeppelin/canton-contracts/tree/fa1a55105eec45ae189371a72b3e6f2b22c12e26)
+- Last audit fix on `main`: [`fa1a551`](https://github.com/OpenZeppelin/canton-contracts/tree/fa1a55105eec45ae189371a72b3e6f2b22c12e26)
 
 The audit covers the `daml/` sources of these packages:
 
