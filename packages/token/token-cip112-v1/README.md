@@ -12,7 +12,7 @@ their own templates reuses directly.
 | Package | `openzeppelin-token-cip112-v1` |
 | Public modules | `OpenZeppelin.Token.Cip112.V1.Holding`, `.Transfer`, `.Allocation`, `.Registry`, `.Base` |
 | Depends on | `openzeppelin-token-cip112-types-v1`, `openzeppelin-token-cip112-utils` |
-| Version | `0.1.0` |
+| Version | `1.0.0` |
 | Status | Pre-release; unaudited |
 | Standard | [CIP-0112](https://github.com/global-synchronizer-foundation/cips) / Token Standard V2 |
 
@@ -345,9 +345,9 @@ forward.
 
 ```yaml
 data-dependencies:
-  - ../canton-contracts/packages/token/token-cip112-types-v1/.daml/dist/openzeppelin-token-cip112-types-v1-0.1.0.dar
-  - ../canton-contracts/packages/token/token-cip112-utils/.daml/dist/openzeppelin-token-cip112-utils-0.1.0.dar
-  - ../canton-contracts/packages/token/token-cip112-v1/.daml/dist/openzeppelin-token-cip112-v1-0.1.0.dar
+  - ../canton-contracts/packages/token/token-cip112-types-v1/.daml/dist/openzeppelin-token-cip112-types-v1-1.0.0.dar
+  - ../canton-contracts/packages/token/token-cip112-utils/.daml/dist/openzeppelin-token-cip112-utils-1.0.0.dar
+  - ../canton-contracts/packages/token/token-cip112-v1/.daml/dist/openzeppelin-token-cip112-v1-1.0.0.dar
 ```
 
 ```daml

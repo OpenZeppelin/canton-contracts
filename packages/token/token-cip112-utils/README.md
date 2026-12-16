@@ -8,7 +8,7 @@ functions, with every template decision left to the caller.
 | Package | `openzeppelin-token-cip112-utils` |
 | Public modules | `OpenZeppelin.Token.Cip112.Utils.Holding`, `.Transfer`, `.Allocation`, `.Registry` |
 | Depends on | `openzeppelin-token-cip112-types-v1` |
-| Version | `0.1.0` |
+| Version | `1.0.0` |
 | Status | Pre-release; unaudited |
 
 ## What it provides
@@ -324,8 +324,8 @@ DAML_PACKAGE=packages/token/token-cip112-utils dpm build
 
 ```yaml
 data-dependencies:
-  - ../canton-contracts/packages/token/token-cip112-types-v1/.daml/dist/openzeppelin-token-cip112-types-v1-0.1.0.dar
-  - ../canton-contracts/packages/token/token-cip112-utils/.daml/dist/openzeppelin-token-cip112-utils-0.1.0.dar
+  - ../canton-contracts/packages/token/token-cip112-types-v1/.daml/dist/openzeppelin-token-cip112-types-v1-1.0.0.dar
+  - ../canton-contracts/packages/token/token-cip112-utils/.daml/dist/openzeppelin-token-cip112-utils-1.0.0.dar
 ```
 
 ```daml
