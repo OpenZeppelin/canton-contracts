@@ -1,8 +1,56 @@
 # Releasing packages
 
-The release process will be defined and validated as part of preparing the first
-package release. It will cover package versioning, validation, DAR publication
-and provenance, compatibility or migration evidence, and operator guidance.
+Each production package is released on its own, as one DAR attached to one
+GitHub Release. A release tag has the form `<package-name>-<package-version>`,
+for example `openzeppelin-token-cip112-v1-1.0.0`.
+
+## Release branch
+
+A release starts from a `release/<component>-v<version>` branch, for example
+`release/token-cip112-v1.0.0`. The branch starts at the commit whose package
+sources are released. Only release changes merge into it, such as package
+versions and `CHANGELOG.md`. Daml sources on the branch do not change.
+
+On the branch:
+
+1. Set `version:` in the `daml.yaml` of each package to release.
+2. Move the package entries out of `Unreleased` in `CHANGELOG.md` into a
+   section for the release.
+3. Merge the changes through a pull request, so that `ci` and `test coverage`
+   pass on the release commit.
+
+## Tags and draft releases
+
+Push one tag per package on the release commit:
+
+```sh
+git tag -a openzeppelin-token-cip112-types-v1-1.0.0 -m "openzeppelin-token-cip112-types-v1 1.0.0" <release-commit>
+git push origin openzeppelin-token-cip112-types-v1-1.0.0
+```
+
+The `release` workflow runs on each tag. It:
+
+1. Checks that the tag names exactly one package under `packages/` and that the
+   package declares the tag version.
+2. Builds all packages, checks the package boundaries, and runs the tests with
+   the coverage gate.
+3. Creates a draft GitHub Release with the DAR, `LICENSE`, and the license files
+   below. The release notes record the source commit, the DAR SHA-256, the main
+   package ID, and the package IDs of every package in the DAR.
+
+A maintainer reviews the draft and publishes it.
+
+## After publication
+
+On `main`, a pull request:
+
+1. Copies each published DAR to
+   `dars/released/<package-name>/<package-version>/<package-name>-<package-version>.dar`.
+2. Adds a `kind: release` entry for each DAR to `dars/manifest.yaml`, with the
+   values from the release notes.
+3. Adds the DAR SHA-256 to the audit entry in `audits/README.md` when an audit
+   covers the package.
+4. Brings the release section of `CHANGELOG.md` to `main`.
 
 ## License files
 
