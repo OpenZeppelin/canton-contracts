@@ -6,7 +6,7 @@ The records a CIP-0112 (Token Standard V2) registry's templates store.
 |---|---|
 | Package | `openzeppelin-token-cip112-types-v1` |
 | Public module | `OpenZeppelin.Token.Cip112.TypesV1` |
-| Version | `0.1.0` |
+| Version | `1.0.0` |
 | Status | Pre-release; unaudited |
 
 ## What it provides
@@ -41,7 +41,7 @@ DAML_PACKAGE=packages/token/token-cip112-types-v1 dpm build
 
 ```yaml
 data-dependencies:
-  - ../canton-contracts/packages/token/token-cip112-types-v1/.daml/dist/openzeppelin-token-cip112-types-v1-0.1.0.dar
+  - ../canton-contracts/packages/token/token-cip112-types-v1/.daml/dist/openzeppelin-token-cip112-types-v1-1.0.0.dar
 ```
 
 ```daml

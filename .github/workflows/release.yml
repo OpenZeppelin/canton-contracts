@@ -3,7 +3,7 @@ name: release
 # Builds the DAR of one production package from a release tag and creates a
 # draft GitHub Release with the DAR, its license files, and its provenance.
 # The tag has the form `<package-name>-<package-version>`, for example
-# `openzeppelin-token-cip112-v1-0.1.0`.
+# `openzeppelin-token-cip112-v1-1.0.0`.
 
 on:
   push:

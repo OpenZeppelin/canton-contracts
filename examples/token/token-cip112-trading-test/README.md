@@ -8,7 +8,7 @@ interfaces the way a wallet or settlement app drives any compliant registry.
 |---|---|
 | Package | `token-cip112-trading-example-test` |
 | Modules | `OpenZeppelin.Examples.Token.Cip112.Trading` |
-| Consumes | `openzeppelin-token-cip112-v1` `0.1.0` (with `openzeppelin-token-cip112-types-v1` `0.1.0` and `openzeppelin-token-cip112-utils` `0.1.0`) |
+| Consumes | `openzeppelin-token-cip112-v1` `1.0.0` (with `openzeppelin-token-cip112-types-v1` `1.0.0` and `openzeppelin-token-cip112-utils` `1.0.0`) |
 
 ## What it shows
 

@@ -60,10 +60,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
   `whenPaused`, `isPaused`, and the failure statuses `eEnforcedPause` and
   `eExpectedPause`. It depends on `openzeppelin-api-pausable-v1`.
 
-## Token CIP-0112 0.1.0 - 2026-12-16
+## Token CIP-0112 1.0.0 - 2026-12-16
 
 Releases `openzeppelin-token-cip112-types-v1`, `openzeppelin-token-cip112-utils`,
-and `openzeppelin-token-cip112-v1` at version `0.1.0`.
+and `openzeppelin-token-cip112-v1` at version `1.0.0`.
 
 ### `openzeppelin-token-cip112-types-v1`
 

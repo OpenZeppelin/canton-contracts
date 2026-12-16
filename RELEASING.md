@@ -2,12 +2,12 @@
 
 Each production package is released on its own, as one DAR attached to one
 GitHub Release. A release tag has the form `<package-name>-<package-version>`,
-for example `openzeppelin-token-cip112-v1-0.1.0`.
+for example `openzeppelin-token-cip112-v1-1.0.0`.
 
 ## Release branch
 
 A release starts from a `release/<component>-v<version>` branch, for example
-`release/token-cip112-v0.1.0`. The branch starts at the commit whose package
+`release/token-cip112-v1.0.0`. The branch starts at the commit whose package
 sources are released. Only release changes merge into it, such as package
 versions and `CHANGELOG.md`. Daml sources on the branch do not change.
 
@@ -24,8 +24,8 @@ On the branch:
 Push one tag per package on the release commit:
 
 ```sh
-git tag -a openzeppelin-token-cip112-types-v1-0.1.0 -m "openzeppelin-token-cip112-types-v1 0.1.0" <release-commit>
-git push origin openzeppelin-token-cip112-types-v1-0.1.0
+git tag -a openzeppelin-token-cip112-types-v1-1.0.0 -m "openzeppelin-token-cip112-types-v1 1.0.0" <release-commit>
+git push origin openzeppelin-token-cip112-types-v1-1.0.0
 ```
 
 The `release` workflow runs on each tag. It:
