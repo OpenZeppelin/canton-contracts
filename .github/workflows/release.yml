@@ -1,0 +1,153 @@
+name: release
+
+# Builds the DAR of one production package from a release tag and creates a
+# draft GitHub Release with the DAR, its license files, and its provenance.
+# The tag has the form `<package-name>-<package-version>`, for example
+# `openzeppelin-token-cip112-v1-1.0.0`.
+
+on:
+  push:
+    tags:
+      - "openzeppelin-*-[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve the package from the tag
+        id: package
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^(openzeppelin-[a-z0-9-]+)-([0-9]+\.[0-9]+\.[0-9]+)$ ]] || {
+            echo "::error::Tag $TAG does not have the form <package-name>-<major>.<minor>.<patch>." >&2
+            exit 1
+          }
+          name="${BASH_REMATCH[1]}"
+          version="${BASH_REMATCH[2]}"
+
+          matches="$(grep -lx "name: $name" packages/*/*/daml.yaml || true)"
+          count="$(printf '%s' "$matches" | grep -c . || true)"
+          [ "$count" -eq 1 ] || {
+            echo "::error::Expected one production package named $name, found $count." >&2
+            exit 1
+          }
+          dir="$(dirname "$matches")"
+          declared="$(sed -n 's/^version:[[:space:]]*//p' "$dir/daml.yaml")"
+          [ "$declared" = "$version" ] || {
+            echo "::error::$dir/daml.yaml declares version $declared, not $version." >&2
+            exit 1
+          }
+
+          {
+            echo "name=$name"
+            echo "version=$version"
+            echo "dir=$dir"
+            echo "dar=$dir/.daml/dist/$name-$version.dar"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up Daml
+        uses: ./.github/actions/setup-daml
+
+      - name: Build all packages
+        run: dpm build --all
+
+      - name: Check repository structure and package boundaries
+        run: scripts/check.sh
+
+      - name: Test all packages and enforce production coverage
+        run: scripts/check-coverage.sh
+
+      - name: Write the release notes
+        env:
+          NAME: ${{ steps.package.outputs.name }}
+          VERSION: ${{ steps.package.outputs.version }}
+          DIR: ${{ steps.package.outputs.dir }}
+          DAR: ${{ steps.package.outputs.dar }}
+        run: |
+          set -euo pipefail
+          sha256="$(sha256sum "$DAR" | cut -d' ' -f1)"
+          dpm damlc inspect-dar --json "$DAR" > dar.json
+          main_id="$(jq -r '.main_package_id' dar.json)"
+
+          {
+            echo "## Artifact"
+            echo
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| Package | \`$NAME\` |"
+            echo "| Version | \`$VERSION\` |"
+            echo "| Source | \`$DIR\` at \`$GITHUB_SHA\` |"
+            echo "| DAR | \`$(basename "$DAR")\` |"
+            echo "| SHA-256 | \`$sha256\` |"
+            echo "| Main package ID | \`$main_id\` |"
+            echo
+            echo "## Package IDs"
+            echo
+            echo "The DAR contains these packages:"
+            echo
+            echo '```text'
+            jq -r '.packages | to_entries[] | "\(.key) \(.value.name // "") \(.value.version // "")"' dar.json | sort -k2
+            echo '```'
+            echo
+            echo "## Changes"
+            echo
+            echo "See the \`$NAME\` section of \`CHANGELOG.md\` at this tag."
+          } > notes.md
+
+          if grep -q 'dars/vendor/' "$DIR/daml.yaml"; then
+            cat >> notes.md <<'EOF'
+
+          ## License
+
+          This DAR is licensed under MIT, except for the parts listed below, which
+          are licensed under the Apache License 2.0 (`Apache-2.0.txt`):
+
+          - The bundled `splice-*` packages, Copyright (c) 2024 Digital Asset
+            (Switzerland) GmbH and/or its affiliates, distributed unmodified.
+          - Modules marked `SPDX-License-Identifier: MIT AND Apache-2.0`, which
+            contain code derived from the Splice TestTokenV2 example or the Splice
+            `splice-token-standard-utils` package and modified by OpenZeppelin.
+          EOF
+            echo "LICENSES/Apache-2.0.txt" > extra-assets
+          else
+            : > extra-assets
+          fi
+
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          NAME: ${{ steps.package.outputs.name }}
+          VERSION: ${{ steps.package.outputs.version }}
+          DAR: ${{ steps.package.outputs.dar }}
+        run: |
+          set -euo pipefail
+          assets=("$DAR" LICENSE)
+          if [ -s extra-assets ]; then
+            assets+=("$(cat extra-assets)")
+          fi
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --verify-tag \
+            --title "$NAME $VERSION" \
+            --notes-file notes.md \
+            "${assets[@]}"

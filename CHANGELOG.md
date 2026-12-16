@@ -126,6 +126,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
   `openzeppelin-api-async-vault-v1` and
   `openzeppelin-scoped-authorization-grant-v1`.
 
+### `openzeppelin-token-cip112-utils`
+
+#### Added
+
+- `OpenZeppelin.Token.Cip112.Utils.Failures` holds the failure statuses a
+  client can act on, each with a stable `errorId` under
+  `openzeppelin.com/token-cip112-`.
+
+## Token CIP-0112 1.0.0 - 2026-12-16
+
+Releases `openzeppelin-token-cip112-types-v1`, `openzeppelin-token-cip112-utils`,
+and `openzeppelin-token-cip112-v1` at version `1.0.0`.
+
 ### `openzeppelin-token-cip112-types-v1`
 
 #### Added
@@ -149,9 +162,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
   untouched, and the holding bodies unlock an expired lock for the account
   parties or for the admin alone. It defines no serializable types and
   depends on `openzeppelin-token-cip112-types-v1`.
-- `OpenZeppelin.Token.Cip112.Utils.Failures` holds the failure statuses a
-  client can act on, each with a stable `errorId` under
-  `openzeppelin.com/token-cip112-`.
 - `HoldingOps` consumes holdings through three operations: `fundHolding`
   for caller-supplied inputs, `deliverHolding` for locked funding paid out,
   and `returnHolding` for locked funding returned to its owner. A rule in
