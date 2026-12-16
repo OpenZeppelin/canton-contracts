@@ -15,7 +15,8 @@ On the branch:
 
 1. Set `version:` in the `daml.yaml` of each package to release.
 2. Move the package entries out of `Unreleased` in `CHANGELOG.md` into a
-   section for the release.
+   section for the release. The section heading contains the package version,
+   for example `## Token CIP-0112 1.0.0 - 2026-12-16`.
 3. Merge the changes through a pull request, so that `ci` and `test coverage`
    pass on the release commit.
 
@@ -35,8 +36,9 @@ The `release` workflow runs on each tag. It:
 2. Builds all packages, checks the package boundaries, and runs the tests with
    the coverage gate.
 3. Creates a draft GitHub Release with the DAR, `LICENSE`, and the license files
-   below. The release notes record the source commit, the DAR SHA-256, the main
-   package ID, and the package IDs of every package in the DAR.
+   below. `scripts/release-notes.sh` writes the release notes: the package
+   entries of the release section in `CHANGELOG.md`, the main package ID, and a
+   link to the DAR.
 
 A maintainer reviews the draft and publishes it.
 
@@ -47,7 +49,8 @@ On `main`, a pull request:
 1. Copies each published DAR to
    `dars/released/<package-name>/<package-version>/<package-name>-<package-version>.dar`.
 2. Adds a `kind: release` entry for each DAR to `dars/manifest.yaml`, with the
-   values from the release notes.
+   DAR SHA-256 and the package IDs that `dpm damlc inspect-dar --json` reports
+   for the DAR.
 3. Adds the DAR SHA-256 to the audit entry in `audits/README.md` when an audit
    covers the package.
 4. Brings the release section of `CHANGELOG.md` to `main`.
@@ -77,20 +80,6 @@ A release of one of these packages:
 
 1. Attaches `LICENSES/Apache-2.0.txt` in addition to `LICENSE`.
 2. Records `license: MIT AND Apache-2.0` in its `dars/manifest.yaml` entry.
-3. Includes this notice in the release notes:
-
-   ```markdown
-   ## License
-
-   This DAR is licensed under MIT, except for the parts listed below, which
-   are licensed under the Apache License 2.0 (`Apache-2.0.txt`):
-
-   - The bundled `splice-*` packages, Copyright (c) 2024 Digital Asset
-     (Switzerland) GmbH and/or its affiliates, distributed unmodified.
-   - Modules marked `SPDX-License-Identifier: MIT AND Apache-2.0`, which
-     contain code derived from the Splice TestTokenV2 example or the Splice
-     `splice-token-standard-utils` package and modified by OpenZeppelin.
-   ```
 
 If the Splice release tag recorded in `dars/manifest.yaml` contains a `NOTICE`
 file, the release also attaches that file. Splice `0.8.3` has none.

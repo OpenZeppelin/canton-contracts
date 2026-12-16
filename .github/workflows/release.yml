@@ -1,7 +1,8 @@
 name: release
 
 # Builds the DAR of one production package from a release tag and creates a
-# draft GitHub Release with the DAR, its license files, and its provenance.
+# draft GitHub Release with the DAR, its license files, and the CHANGELOG.md
+# entries of the package.
 # The tag has the form `<package-name>-<package-version>`, for example
 # `openzeppelin-token-cip112-v1-1.0.0`.
 
@@ -81,49 +82,9 @@ jobs:
           DAR: ${{ steps.package.outputs.dar }}
         run: |
           set -euo pipefail
-          sha256="$(sha256sum "$DAR" | cut -d' ' -f1)"
-          dpm damlc inspect-dar --json "$DAR" > dar.json
-          main_id="$(jq -r '.main_package_id' dar.json)"
-
-          {
-            echo "## Artifact"
-            echo
-            echo "| Field | Value |"
-            echo "|---|---|"
-            echo "| Package | \`$NAME\` |"
-            echo "| Version | \`$VERSION\` |"
-            echo "| Source | \`$DIR\` at \`$GITHUB_SHA\` |"
-            echo "| DAR | \`$(basename "$DAR")\` |"
-            echo "| SHA-256 | \`$sha256\` |"
-            echo "| Main package ID | \`$main_id\` |"
-            echo
-            echo "## Package IDs"
-            echo
-            echo "The DAR contains these packages:"
-            echo
-            echo '```text'
-            jq -r '.packages | to_entries[] | "\(.key) \(.value.name // "") \(.value.version // "")"' dar.json | sort -k2
-            echo '```'
-            echo
-            echo "## Changes"
-            echo
-            echo "See the \`$NAME\` section of \`CHANGELOG.md\` at this tag."
-          } > notes.md
+          scripts/release-notes.sh "$NAME" "$VERSION" "$DAR" "$GITHUB_REPOSITORY" > notes.md
 
           if grep -q 'dars/vendor/' "$DIR/daml.yaml"; then
-            cat >> notes.md <<'EOF'
-
-          ## License
-
-          This DAR is licensed under MIT, except for the parts listed below, which
-          are licensed under the Apache License 2.0 (`Apache-2.0.txt`):
-
-          - The bundled `splice-*` packages, Copyright (c) 2024 Digital Asset
-            (Switzerland) GmbH and/or its affiliates, distributed unmodified.
-          - Modules marked `SPDX-License-Identifier: MIT AND Apache-2.0`, which
-            contain code derived from the Splice TestTokenV2 example or the Splice
-            `splice-token-standard-utils` package and modified by OpenZeppelin.
-          EOF
             echo "LICENSES/Apache-2.0.txt" > extra-assets
           else
             : > extra-assets
