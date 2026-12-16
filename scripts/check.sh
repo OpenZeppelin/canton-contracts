@@ -44,7 +44,7 @@ for file in \
 	dars/manifest.yaml audits/README.md examples/README.md \
 	experiments/README.md \
 	scripts/check-coverage.sh scripts/check-lint.sh scripts/check-examples.sh \
-	scripts/check-sandbox.sh; do
+	scripts/check-sandbox.sh scripts/release-notes.sh; do
 	require_file "$file"
 done
 
