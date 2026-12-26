@@ -19,7 +19,7 @@ while IFS= read -r package_path; do
 	[ -f "$package_path/daml.yaml" ] || fail "missing $package_path/daml.yaml"
 
 	printf 'lint: checking %s\n' "$package_path"
-	DAML_PACKAGE="$package_path" dpm damlc lint
+	DAML_PACKAGE="$package_path" dpm damlc lint --ghc-option=-haddock
 	package_count=$((package_count + 1))
 done <<< "$package_paths"
 
