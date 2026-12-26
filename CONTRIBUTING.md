@@ -51,10 +51,9 @@ DAML_PACKAGE=packages/security/api-pausable-v1 dpm damlc docs \
 ```
 
 Pass every source file of the package, because a file renders only its own
-module. Run it after changing a doc comment and read the output. The tool
-rejects a leading `-- |` comment on an interface method; document a method
-with a trailing `-- ^` comment under its signature instead. A parse error
-there produces no output for the whole module.
+module. Run it after changing a doc comment and read the output. A parse error in a
+doc comment produces no output for the whole module.
+
 
 `examples/` contains integration examples showing how to use the library.
 Each example builds separately and imports the library DAR. Its isolated test
@@ -64,7 +63,6 @@ package lives beside it at `examples/<example>-vN-test`. Run the grant examples 
 DAML_PACKAGE=examples/licensing-app-v1-test dpm test --all
 DAML_PACKAGE=examples/treasury-rbac-v1-test dpm test --all
 ```
-
 CI runs the example tests without the coverage gate, because examples are not
 released. See [the authorization test matrix](test/scoped-authorization-grant-v1-test/README.md)
 for the behavior and security properties these tests check.
