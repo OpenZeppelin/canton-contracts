@@ -6,8 +6,8 @@ The records a CIP-0112 (Token Standard V2) registry's templates store.
 |---|---|
 | Package | `openzeppelin-token-cip112-types-v1` |
 | Public module | `OpenZeppelin.Token.Cip112.TypesV1` |
-| Version | `0.1.0` |
-| Status | Pre-release; unaudited |
+| Latest release | [`1.0.0`](https://github.com/OpenZeppelin/canton-contracts/releases/tag/openzeppelin-token-cip112-types-v1-1.0.0) |
+| Status | `1.0.0` is released and [audited](../../../audits/README.md). Changes on `main` after `1.0.0` are unaudited |
 
 ## What it provides
 
