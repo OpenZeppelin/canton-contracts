@@ -25,8 +25,8 @@ template LicenseRegistry
     ensure policyEpoch >= 0
     signatory licensor
 
-    -- | Derive the grant scope from trusted registry state.
     nonconsuming choice LicenseRegistry_AppointOperator : ContractId SAG.AuthorizationGrant
+      -- ^ Derive the grant scope from trusted registry state.
       with
         operator : Party
         validFrom : Optional Time
@@ -57,8 +57,8 @@ template LicenseRegistry
           licenseId
           productId
 
-    -- | Advance the epoch so earlier grants no longer match.
     choice LicenseRegistry_RotatePolicyEpoch : ContractId LicenseRegistry
+      -- ^ Advance the epoch so earlier grants no longer match.
       with newPolicyEpoch : Int
       controller licensor
       do

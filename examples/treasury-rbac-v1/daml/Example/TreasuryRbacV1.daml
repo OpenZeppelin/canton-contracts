@@ -41,8 +41,8 @@ template Treasury
       && approvalAuthority /= executionAuthority
     signatory owner
 
-    -- | The selected role determines both the controller and grant authority.
     nonconsuming choice Treasury_GrantRole : ContractId SAG.AuthorizationGrant
+      -- ^ The selected role determines both the controller and grant authority.
       with
         member : Party
         role : RolePolicy.TreasuryRole
