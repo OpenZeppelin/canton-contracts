@@ -14,7 +14,7 @@ their own templates reuses directly.
 | Depends on | `openzeppelin-token-cip112-types-v1`, `openzeppelin-token-cip112-utils` |
 | Latest release | [`1.0.0`](https://github.com/OpenZeppelin/canton-contracts/releases/tag/openzeppelin-token-cip112-v1-1.0.0) |
 | Status | `1.0.0` is released and [audited](../../../audits/README.md). Changes on `main` after `1.0.0` are unaudited |
-| Standard | [CIP-0112](https://github.com/global-synchronizer-foundation/cips) / Token Standard V2 |
+| Standard | [CIP-0112](https://github.com/canton-foundation/cips) / Token Standard V2 |
 
 > [!NOTE]
 > The Token Standard V2 interface DARs under
