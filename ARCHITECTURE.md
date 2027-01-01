@@ -51,7 +51,7 @@ template implements that method with a call to a function in the
 implementation package. In Timelock, `Timelock_Apply` calls `applyImpl`, and
 the consumer implements `applyImpl` with one call to `applyOperation`. The
 Splice token standard interfaces use the same pattern (e.g., see
-[`TransferFactory_Transfer`](https://github.com/hyperledger-labs/splice/blob/69b43eb761e38695052c983715aa855c8cb207fc/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml#L175-L198)). A fix to
+[`TransferFactory_Transfer`](https://github.com/canton-network/splice/blob/69b43eb761e38695052c983715aa855c8cb207fc/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml#L175-L198)). A fix to
 a check in the function is a new version of the implementation package, and the
 consumer picks it up through an SCU of its own package. A check in a frozen choice body cannot
 be fixed: SCU cannot remove an interface instance, so the faulty choice stays
